@@ -1,0 +1,126 @@
+"""Five-domain Layer Agent layer.
+
+In 0.2 LangGraph is confined to this package: the domain subgraph. Platform-level
+sequencing stays deterministic code so the approval gate can never be moved into a
+graph node by accident.
+"""
+
+from concept_platform.domains.dependencies import (
+    DOMAIN_DEPENDENCIES,
+    DOMAIN_LABELS,
+    EXTENSION_DOMAINS,
+    MVP_DOMAINS,
+    DomainId,
+    is_complete,
+    pending_domains,
+    project_dependencies,
+    ready_domains,
+    stalled_domains,
+    upstream_failures,
+    validate_dependency_graph,
+)
+from concept_platform.domains.graph import (
+    DISPATCH_NODE,
+    HALT_NODE,
+    ROUTING_NODE_IDS,
+    DomainLayerResult,
+    aggregate_domain_results,
+    build_domain_graph,
+    domain_graph_snapshot,
+    domain_thread_id,
+    make_dispatch_node,
+    make_halt_node,
+    route_from_dispatch,
+)
+from concept_platform.domains.knowledge import (
+    CatalogKnowledgeProvider,
+    DataClass,
+    EvidenceItem,
+    EvidencePack,
+    KnowledgeProvider,
+    NullKnowledgeProvider,
+    RetrievalStatus,
+    TrustLabel,
+    build_knowledge_provider,
+)
+from concept_platform.domains.nodes import (
+    DOMAIN_SPECS,
+    DomainAgentSpec,
+    build_domain_nodes,
+    make_domain_node,
+    make_envelope_assembly_node,
+)
+from concept_platform.domains.prompts import (
+    PromptBundle,
+    assemble_prompt,
+    build_prompt_bundle,
+    render_evidence,
+    render_system_instruction,
+)
+from concept_platform.domains.schemas import (
+    DOMAIN_HANDOFF_FIELDS,
+    DomainProposal,
+    DomainTaskInput,
+    build_domain_agent_definition,
+    missing_handoff_fields,
+)
+from concept_platform.domains.state import (
+    DomainGraphState,
+    DomainStateModel,
+    initial_domain_state,
+    validate_domain_state,
+)
+
+__all__ = [
+    "DISPATCH_NODE",
+    "DOMAIN_DEPENDENCIES",
+    "DOMAIN_HANDOFF_FIELDS",
+    "DOMAIN_LABELS",
+    "DOMAIN_SPECS",
+    "EXTENSION_DOMAINS",
+    "HALT_NODE",
+    "MVP_DOMAINS",
+    "ROUTING_NODE_IDS",
+    "CatalogKnowledgeProvider",
+    "DataClass",
+    "DomainAgentSpec",
+    "DomainGraphState",
+    "DomainId",
+    "DomainLayerResult",
+    "DomainProposal",
+    "DomainStateModel",
+    "DomainTaskInput",
+    "EvidenceItem",
+    "EvidencePack",
+    "KnowledgeProvider",
+    "NullKnowledgeProvider",
+    "PromptBundle",
+    "RetrievalStatus",
+    "TrustLabel",
+    "aggregate_domain_results",
+    "assemble_prompt",
+    "build_domain_agent_definition",
+    "build_domain_graph",
+    "build_domain_nodes",
+    "build_knowledge_provider",
+    "build_prompt_bundle",
+    "domain_graph_snapshot",
+    "domain_thread_id",
+    "initial_domain_state",
+    "is_complete",
+    "make_dispatch_node",
+    "make_domain_node",
+    "make_envelope_assembly_node",
+    "make_halt_node",
+    "missing_handoff_fields",
+    "pending_domains",
+    "project_dependencies",
+    "ready_domains",
+    "render_evidence",
+    "render_system_instruction",
+    "route_from_dispatch",
+    "stalled_domains",
+    "upstream_failures",
+    "validate_dependency_graph",
+    "validate_domain_state",
+]
