@@ -10,20 +10,26 @@ from langgraph.graph import END, START, StateGraph
 
 from concept_platform.state import NodeStatus, RunState
 
-# Node IDs follow the requested flowchart: orchestrator -> layer_agent ->
-# property_agent -> reality_check -> orchestrator.
+# Front stage: M.I.R.A. -> detailed description -> ideas -> user selection.
+# Engineering stage: orchestrator -> layer fan-out -> conflict check -> properties.
 # request_engineering_run remains an in-node tool, not a graph node.
 GRAPH_NODES = (
     "user_request",
     "mira",
     "brief_confirmation",
     "scenario_snapshot",
-    "innovator",
-    "candidate_concept",
+    "description_agent",
+    "description_confirmation",
+    "idea_agent",
+    "idea_selection",
     "orchestrator",
     "layer_agent",
+    "conflict_check",
     "property_agent",
     "reality_check",
+    "user_review",
+    "property_check",
+    "rule_check",
     "expert_review",
     "concept_paper",
     "report_issuance",
@@ -33,27 +39,72 @@ GRAPH_EDGES = (
     ("user_request", "mira"),
     ("mira", "brief_confirmation"),
     ("brief_confirmation", "scenario_snapshot"),
-    ("scenario_snapshot", "innovator"),
-    ("innovator", "candidate_concept"),
-    ("candidate_concept", "orchestrator"),
+    ("scenario_snapshot", "description_agent"),
+    ("description_agent", "description_confirmation"),
+    ("description_confirmation", "idea_agent"),
+    ("idea_agent", "idea_selection"),
+    ("idea_selection", "orchestrator"),
     ("orchestrator", "layer_agent"),
-    ("layer_agent", "property_agent"),
+    ("layer_agent", "conflict_check"),
     ("layer_agent", "orchestrator"),
+    ("conflict_check", "property_agent"),
+    ("conflict_check", "orchestrator"),
+    ("conflict_check", "user_review"),
     ("property_agent", "reality_check"),
     ("property_agent", "orchestrator"),
     ("reality_check", "orchestrator"),
-    ("reality_check", "expert_review"),
+    ("reality_check", "user_review"),
+    ("user_review", "expert_review"),
+    ("user_review", "property_check"),
+    ("user_review", "rule_check"),
+    ("property_check", "user_review"),
+    ("rule_check", "user_review"),
     ("expert_review", "concept_paper"),
     ("concept_paper", "report_issuance"),
 )
 
 
 def route_after_orchestration(state: RunState) -> str:
-    """Start the chain on first entry; error returns terminate here."""
+    """Start the chain on first entry; bounded regeneration returns here."""
 
     if "layer_agent" not in state["node_status"]:
         return "layer_agent"
+    if state["coverage"].get("conflict_regeneration_requested"):
+        return "layer_agent"
     return "stop"
+
+
+def route_after_description_agent(state: RunState) -> str:
+    status = state["node_status"].get("description_agent")
+    if status in (NodeStatus.FAIL, NodeStatus.BLOCKED):
+        return "stop"
+    return "description_confirmation"
+
+
+def route_after_idea_agent(state: RunState) -> str:
+    status = state["node_status"].get("idea_agent")
+    if status in (NodeStatus.FAIL, NodeStatus.BLOCKED):
+        return "stop"
+    return "idea_selection"
+
+
+def route_after_conflict_check(state: RunState) -> str:
+    status = state["node_status"].get("conflict_check")
+    decision = state["coverage"].get("conflict_decision")
+    if status in (NodeStatus.FAIL, NodeStatus.BLOCKED) or decision == "REGENERATE":
+        return "orchestrator"
+    if decision == "OPEN_CONFLICT":
+        return "user_review"
+    return "property_agent"
+
+
+def route_after_user_review(state: RunState) -> str:
+    request = state["coverage"].get("user_tool_request")
+    if request == "property_check":
+        return "property_check"
+    if request == "rule_check":
+        return "rule_check"
+    return "expert_review"
 
 
 def _route_after_chain_node(node_id: str, success_target: str):
@@ -68,19 +119,19 @@ def _route_after_chain_node(node_id: str, success_target: str):
     return route
 
 
-route_after_layer_agent = _route_after_chain_node("layer_agent", "property_agent")
+route_after_layer_agent = _route_after_chain_node("layer_agent", "conflict_check")
 route_after_property_agent = _route_after_chain_node("property_agent", "reality_check")
 
 
 def route_after_reality_check(state: RunState) -> str:
-    """PASS advances directly; UNKNOWN exits; FAIL/BLOCKED returns to orchestrator."""
+    """PASS reaches user review; UNKNOWN exits; FAIL/BLOCKED returns to orchestrator."""
 
     status = state["node_status"].get("reality_check")
     decision = state["coverage"].get("reality_check_decision")
     if status in (NodeStatus.FAIL, NodeStatus.BLOCKED) or decision == "FAIL":
         return "orchestrator"
     if status is NodeStatus.SUPPORTED and decision == "PASS":
-        return "expert_review"
+        return "user_review"
     return "stop"
 
 
@@ -162,9 +213,13 @@ def build_graph(
     conditional_sources = {
         "orchestrator",
         "mira",
+        "description_agent",
+        "idea_agent",
         "layer_agent",
+        "conflict_check",
         "property_agent",
         "reality_check",
+        "user_review",
         "expert_review",
         "concept_paper",
     }
@@ -183,15 +238,15 @@ def build_graph(
         {"layer_agent": "layer_agent", "stop": END},
     )
     for source, router, targets in (
-        ("layer_agent", route_after_layer_agent, {"orchestrator": "orchestrator", "property_agent": "property_agent"}),
+        ("description_agent", route_after_description_agent, {"description_confirmation": "description_confirmation", "stop": END}),
+        ("idea_agent", route_after_idea_agent, {"idea_selection": "idea_selection", "stop": END}),
+        ("layer_agent", route_after_layer_agent, {"orchestrator": "orchestrator", "conflict_check": "conflict_check"}),
+        ("conflict_check", route_after_conflict_check, {"orchestrator": "orchestrator", "property_agent": "property_agent", "user_review": "user_review"}),
         ("property_agent", route_after_property_agent, {"orchestrator": "orchestrator", "reality_check": "reality_check"}),
+        ("reality_check", route_after_reality_check, {"orchestrator": "orchestrator", "user_review": "user_review", "stop": END}),
+        ("user_review", route_after_user_review, {"expert_review": "expert_review", "property_check": "property_check", "rule_check": "rule_check"}),
     ):
         builder.add_conditional_edges(source, router, targets)
-    builder.add_conditional_edges(
-        "reality_check",
-        route_after_reality_check,
-        {"orchestrator": "orchestrator", "expert_review": "expert_review", "stop": END},
-    )
     builder.add_conditional_edges(
         "expert_review",
         route_after_expert_review,

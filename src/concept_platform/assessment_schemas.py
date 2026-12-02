@@ -45,6 +45,20 @@ class PropertyImpact(Findings):
     property_id: str = Field(min_length=1)
 
 
+class LayerClaim(BaseModel):
+    """A structured, checkable statement extracted from one domain report."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    subject: str = Field(min_length=1)
+    value: str | int | float | bool | None = None
+    unit: str | None = None
+    baseline: str | None = None
+    evidence_class: EvidenceClass = EvidenceClass.UNKNOWN
+    confidence: ConfidenceLevel = ConfidenceLevel.LOW
+    statement: str = Field(min_length=1)
+
+
 class PropertyRecord(BaseModel):
     """Legacy-compatible property record retained for demo and contract tests."""
 
@@ -66,6 +80,7 @@ class LayerAssessment(AgentProposal):
 
     layer_id: str = Field(min_length=1)
     property_impacts: CoercedTuple[PropertyImpact] = Field(min_length=1)
+    claims: CoercedTuple[LayerClaim] = Field(default_factory=tuple)
     overall_assessment: LayerAssessmentVerdict = Field(
         description="Required explicit Layer Agent verdict; never rely on a default."
     )

@@ -1,5 +1,9 @@
 # Agent 知识包：汽车概念设计原则与冲突规则
 
+> 当前状态：8 个领域工具、8 个属性 rubric 与 `conflict_rules.yaml` 规则引擎已接入控制平面。
+> 规则通过安全 AST 解释器执行（无 `eval`），领域 prompt 注入精简后的关键数据与接口段落；
+> `conflict_check`、`rule_check`、`property_check` 可通过 `tool_wiring.build_check_overrides` 装配。
+
 面向 `concept_platform` 的 Layer Agent / Property Agent 领域知识包。目标：给 8 个技术层子 Agent 提供
 概念阶段可用的工程判断依据，并给编排器提供确定性的跨域冲突检测与再生规则。
 

@@ -8,6 +8,7 @@ other domains are registered as reserved tool names.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -31,6 +32,7 @@ from concept_platform.agents import (
 )
 from concept_platform.assessment_schemas import LayerAssessment
 from concept_platform.config import Environment
+from concept_platform.domain_knowledge import render_domain_detail
 from concept_platform.engineering_knowledge import DOMAIN_PACKS
 from concept_platform.prompts import (
     LAYER_SHARED_SYSTEM_PROMPT,
@@ -55,7 +57,7 @@ SHARED_RULES = (
     "不得引用、比较或推断其它领域，也不得引用、假设或索取其它子 Agent 的输出。"
 )
 
-RESERVED_TOOLS = ("drive", "ee", "thermal", "interior")
+RESERVED_TOOLS: tuple[str, ...] = ()
 
 # Higher value means a worse outcome. Used only to reduce tool results to one node status.
 _STATUS_SEVERITY = {
@@ -141,15 +143,14 @@ class ToolDefinition:
 
 
 TOOL_DEFINITIONS: dict[str, ToolDefinition] = {
-    "body": ToolDefinition(
-        "body", "tool_body", "车身结构与空气动力学设计工具"
-    ),
-    "chassis": ToolDefinition(
-        "chassis", "tool_chassis", "悬架、转向、制动与动力学设计工具"
-    ),
-    "energy": ToolDefinition(
-        "energy", "tool_energy", "电池、高压架构、充电与能量管理工具"
-    ),
+    "body": ToolDefinition("body", "tool_body", "车身结构与空气动力学设计工具"),
+    "chassis": ToolDefinition("chassis", "tool_chassis", "悬架、转向、制动与动力学设计工具"),
+    "energy": ToolDefinition("energy", "tool_energy", "电池、高压架构、充电与能量管理工具"),
+    "interior": ToolDefinition("interior", "tool_interior", "座舱人机、空间与 HMI 设计工具"),
+    "drive": ToolDefinition("drive", "tool_drive", "电驱、传动与动力性设计工具"),
+    "ee": ToolDefinition("ee", "tool_ee", "电子电气架构、网络与软件设计工具"),
+    "thermal": ToolDefinition("thermal", "tool_thermal", "热管理与冷却回路设计工具"),
+    "adas": ToolDefinition("adas", "tool_adas", "智驾功能、传感器与冗余设计工具"),
 }
 
 LAYER_ROUTER_SYSTEM_INSTRUCTION = (
@@ -322,6 +323,8 @@ def create_layer_agent_node(
                     + "\n"
                     + render_domain_pack(DOMAIN_PACKS[name])
                     + "\n"
+                    + render_domain_detail(name)
+                    + "\n"
                     + SHARED_RULES
                     + "\nlayer_id 必须等于 Domain Pack 的 domain_id。"
                     + "property_impacts.property_id 只能使用 mass、package_space、"
@@ -406,8 +409,15 @@ def create_layer_agent_node(
         tool_calls: list[dict[str, Any]] = []
         tool_results: dict[str, Any] = {}
         statuses: list[NodeStatus] = []
-        for call in router.proposal.tool_calls:
-            call_trace, result_trace, call_status = await run_tool(state, concept, call)
+        calls = tuple(router.proposal.tool_calls)
+        regeneration_targets = state["coverage"].get("conflict_targets")
+        if isinstance(regeneration_targets, (list, tuple)) and regeneration_targets:
+            narrowed = tuple(
+                call for call in calls if call.tool_name in set(regeneration_targets)
+            )
+            calls = narrowed or calls
+        results = await asyncio.gather(*(run_tool(state, concept, call) for call in calls))
+        for call, (call_trace, result_trace, call_status) in zip(calls, results):
             tool_calls.append(call_trace)
             statuses.append(call_status)
             if result_trace is not None:
