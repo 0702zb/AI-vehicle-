@@ -37,6 +37,12 @@ class RetrievalStatus(StrEnum):
     DEGRADED = "degraded"
 
 
+#: Sentinel for catalog entries that are static domain knowledge rather than the
+#: result of one frozen run. Static knowledge does not become stale when the input
+#: manifest changes, so it must not be filtered out by a snapshot mismatch.
+ANY_MANIFEST_VERSION = "*"
+
+
 @dataclass(frozen=True)
 class EvidenceItem:
     """One traceable knowledge fragment; every field is required and immutable."""
@@ -132,7 +138,7 @@ class CatalogKnowledgeProvider(KnowledgeProvider):
         cutoff = as_of or date.today().isoformat()
         selected: list[EvidenceItem] = []
         for item in self.catalog:
-            if item.manifest_version != manifest_version:
+            if item.manifest_version not in (manifest_version, ANY_MANIFEST_VERSION):
                 continue
             if item.domain != domain:
                 continue
