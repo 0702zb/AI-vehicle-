@@ -63,6 +63,49 @@ their absence cannot block a branch.
   provider. With `NullKnowledgeProvider` the allowlist is empty, so any evidence citation fails
   closed while engineering-result citations still work.
 
+## Knowledge bridge
+
+`docs/agent-knowledge/` is authored per engineering domain (`interior`, `drive`, `energy`,
+`ee`, `thermal`); the subgraph speaks car domains. `domains/agent_knowledge.py` holds the single
+translation table (`KNOWLEDGE_DOMAIN_MAP`) and a parser that turns every `##`/`###` section into
+one citable `EvidenceItem`.
+
+| Authoring pack | Subgraph domain |
+| --- | --- |
+| `01-body-exterior.md` | `body` |
+| `02-cabin-ux.md` (`interior`) | `cockpit` |
+| `03-chassis.md` | `chassis` |
+| `04-propulsion.md` (`drive`) + `05-energy-charging.md` (`energy`) | `powertrain` |
+| `06-ee-software.md`, `07-thermal.md`, `00-conflict-protocol.md` | `shared` |
+| `08-adas-ad.md` | `adas` |
+
+- Source ids stay readable (`AK-interior#2.1`, `AK-thermal#3`) so a report can cite them directly.
+- These packs are **static knowledge**, so their items carry
+  `manifest_version = ANY_MANIFEST_VERSION`; a new input snapshot must not filter out a rule that
+  never depended on it.
+- Cross-cutting packs get a reserved share of `top_k` (`shared_quota`). Without the reservation a
+  domain with enough local sections crowds them out, and the cockpit node would never see the
+  thermal constraint it is supposed to hand over.
+- `09-property-rubrics.md`, `README.md`, and `conflict_rules.yaml` are excluded on purpose: the
+  first belongs to the property agent, the second is an index, the third is rule data for a
+  deterministic conflict node, not citable prose.
+- A missing pack raises `FileNotFoundError`. A silently skipped pack is indistinguishable from
+  "no rule applies", which is the one failure an evidence pipeline must not fake.
+
+## MVP assembly
+
+`domains/mvp.py` is the only place that turns the subgraph into a platform node:
+
+- `MVP_ACTIVE_DOMAINS = {body, cockpit, powertrain}`; `build_mvp_executor()` registers one agent
+  definition per LLM-backed domain and skips `body`, which is deterministic.
+- There is **no LLM router**. With two real domains the scope is known from the frozen brief, so
+  routing would add a non-reproducible decision and a way to drop a domain silently. Extension
+  domains can reintroduce routing in front of this node.
+- `make_mvp_layer_agent_node()` returns a drop-in `layer_agent` node. `graph.py` accepts node
+  overrides, so platform topology and edges are untouched.
+- Any assembly or invocation failure (missing identity, exhausted recursion, raising checkpointer)
+  is reported as `FAIL` with the error type, never raised into the platform graph.
+
 ## Correction log carried into code
 
 | ID | Correction |
@@ -83,6 +126,7 @@ their absence cannot block a branch.
 | C-14 | One reference check (shared executor), not a second copy in the node |
 | C-15 | The dependency graph is projected onto the domains actually built |
 | C-16 | Deadlock detection is a dispatch budget, not an unreachable "never ready" test |
+| C-17 | Market comes from `coverage.market`, falling back to an assembly parameter (default `CN`); the node never hard-codes it |
 
 ## Tests
 
@@ -90,3 +134,11 @@ their absence cannot block a branch.
 parallel merge, state contract strictness, null-provider behavior, retrieval filtering, hostile
 evidence placement, dependency-ordered execution, envelope-blocked propagation, model failure,
 out-of-pack citation rejection, handoff downgrade, MVP projection, and the dispatch-budget halt.
+
+`tests/test_agent_knowledge.py` covers the domain translation table, section numbering and heading
+paths, unique citable ids, the manifest wildcard, the reserved cross-cutting share, per-domain
+affinity, local-rule isolation, and the loud failure on a missing pack.
+
+`tests/test_mvp_layer.py` covers full-domain dispatch without a router, cross-cutting knowledge
+reaching the cockpit prompt, a missing envelope blocking the whole chain, the platform-node rollup
+shape, and fail-closed behaviour on incomplete state.
