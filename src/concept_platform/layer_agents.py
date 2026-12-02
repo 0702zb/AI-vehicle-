@@ -420,6 +420,33 @@ def validate_handoff_refs(
             + ", ".join(foreign[:3])
         )
 
+
+def validate_submittable_property_ids(proposal: LayerAssessment, *, domain: str) -> None:
+    """Reject property ids the platform will not accept from a domain.
+
+    The domain prompt lists the four ids it may declare, but nothing enforced the
+    list, so a model answering ``bom_cost`` instead of ``cost_mek`` produced a
+    structurally valid proposal whose cost row the approval projection dropped. The
+    screen then said "no domain submitted cost this run" and no assertion failed.
+    That is the failure this check exists to prevent, and it is the same shape as the
+    handoff rules above: a prompt is a request, the backend is the contract.
+
+    A rejected id costs the whole domain its result, which is deliberate. Downstream
+    domains see ``status=blocked`` and degrade, whereas quietly dropping the record
+    would leave the report looking complete while a fact inside it vanished.
+    """
+
+    allowed = set(DOMAIN_SUBMITTABLE_PROPERTY_IDS)
+    rejected = sorted({impact.property_id for impact in proposal.property_impacts} - allowed)
+    if rejected:
+        raise AgentBackendValidationError(
+            f"{domain} declared property ids outside the submittable set: "
+            + ", ".join(rejected[:3])
+            + "; allowed: "
+            + ", ".join(DOMAIN_SUBMITTABLE_PROPERTY_IDS)
+        )
+
+
 LAYER_ROUTER_SYSTEM_INSTRUCTION = (
     "你是 Layer Router。概念只输入一次。"
     "仅根据概念文字与工具职责决定调用哪些领域工具；证据检索由各子 Agent 自行完成。"
@@ -652,6 +679,7 @@ def create_layer_agent_node(
                 domain=call.tool_name,
                 allowed=handed_over_claims(upstream_handoffs),
             )
+            validate_submittable_property_ids(result.proposal, domain=call.tool_name)
         except Exception as exc:  # noqa: BLE001 - a broken domain must not abort the run
             return blocked(str(exc), type(exc).__name__)
 

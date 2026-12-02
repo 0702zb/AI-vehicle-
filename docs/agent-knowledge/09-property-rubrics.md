@@ -125,6 +125,10 @@
 - 裁决：增量均带 value/basis/currency → `supported`；依赖未验证的成本基线 →
   `assumption`；某域无成本依据 → `unknown`；所依赖的上游为 `blocked` → `blocked`。
   合规判定留给 RULE-VEH-804 落地后由规则引擎执行。
+- 平台校验：域提交的 `property_id` 必须落在 `DOMAIN_SUBMITTABLE_PROPERTY_IDS`
+  （`mass`、`package_space`、`efficiency_range`、`cost_mek`）内，否则该域本轮记 `blocked`，
+  理由里回显允许集合。提示词只是请求，后端校验才是契约——否则模型写成 `bom_cost` 时，
+  成本行会从审批台上静默消失。
 
 ### 3.5 Investment（`investment`，待接入）
 

@@ -152,6 +152,8 @@ view = build_cost_view(run_state)   # run_state 是平台 RunState 的 dict 形�
 - **真实 LLM 是否遵守字段要求，尚无证据。** mock 链路里域 Agent 不产 `cost_mek`，所以当前
   验证只到"投影正确"，未到"模型遵守"。接入真实凭据后需跑一次全五域，检查返回里是否含
   `cost_mek`、`delta_basis` 的写法、以及在无依据时是否真的给 null 而不是 0。
+  后端已能拒绝越界 id（`validate_submittable_property_ids`），但被拒同样是失败的运行，
+  不能替代这条验证：要的是模型一次写对，而不是被拦下。
 - **`cost_mek` 的单一源已收敛**：`PROPERTY_COST_MEK` 定义在 `engineering_knowledge.py`，
   提示词白名单与投影常量都从它派生，`tests/test_property_ids.py` 钉住三条关系。
   仍需注意现有提示词断言是**子串断言**（`"cost_mek" in rule`），把 id 改成含 `cost_mek` 的

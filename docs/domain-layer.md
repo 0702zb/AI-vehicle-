@@ -289,8 +289,7 @@ def test_every_submittable_property_id_has_a_rubric() -> None:
 第四条测试是文档原先认为做不到的那一条：投影常量虽然住在 `presentation`，测试可以直接 import
 它做断言，不需要从提示词侧反推。因此"投影与 rubric 不一致"现在也会失败。
 
-未做：第 4 步的后端校验。它把提示词约束变成拒绝路径，会改变 `run_tool` 的失败语义，需要单独
-一笔提交并同步域层文档。
+未做：无。第 4 步（后端校验）已在下一笔实现，见 C-28。
 
 ## Correction log carried into code
 
@@ -323,6 +322,7 @@ def test_every_submittable_property_id_has_a_rubric() -> None:
 | C-25 | Cost is summed in one currency. `RMB` / `元` / `¥` / `人民币` normalise to `CNY`; any other code is displayed and excluded from the total rather than added without a rate. A blocked or failed domain is labelled "not run", which is different from "no record submitted" |
 | C-26 | A property id that appears as a rubric key, a prompt whitelist entry and a projection filter is one fact with three copies. `PROPERTY_COST_MEK` and `DOMAIN_SUBMITTABLE_PROPERTY_IDS` now live next to the rubric table and the other sites derive from them; `tests/test_property_ids.py` pins the three relationships prose assertions cannot see (the existing `"cost_mek" in rule` check still passes after a rename to `cost_mek_cny`, because it is a substring test) |
 | C-27 | The `cost_mek` rubric demanded a verdict the platform forbids and evidence it cannot receive: `decision_rules` spoke PASS/CONDITIONAL/FAIL while `ProposalStatus` deliberately excludes PASS and FAIL, `required_evidence` asked for a "Program MEK target" that no schema carries, and `RULE-VEH-804` exists only in documentation. Nothing raised because `render_property_rubric()` has no caller. The rubric now states four-state rules and lists the handovers a domain can actually make; the pass/fail decision waits for RULE-VEH-804 |
+| C-28 | The property-id whitelist was a prompt request with no backend behind it: a domain answering `bom_cost` instead of `cost_mek` produced a valid proposal whose cost row the projection dropped, and the approval screen said "no domain submitted cost this run". `validate_submittable_property_ids` now rejects the whole proposal with `AgentBackendValidationError` and quotes the allowed set from `DOMAIN_SUBMITTABLE_PROPERTY_IDS`. It blocks the domain rather than dropping the record, because a silently removed fact leaves a report that reads as complete — the same reasoning as C-20 and C-22 |
 
 ## Tests
 
@@ -354,4 +354,7 @@ payload, rejection of a fabricated `upstream:` reference, rejection of another d
 that a domain's own claims are not mistaken for cross-domain ones, rejection of a rewritten value
 under a valid key, numeric equality across `int`/`float`, rejection of a two-hop relay, the
 status-only handoff of a blocked upstream, truncation visibility, and the frozen ledger a
-regeneration round reads instead of blocking.
+regeneration round reads instead of blocking. It also covers the other boundary rejection:
+a property id outside `DOMAIN_SUBMITTABLE_PROPERTY_IDS` blocks the domain, a rubric that
+exists but is not a domain deliverable (e.g. `investment`) is still rejected, the full
+whitelist is accepted without false rejection, and the error quotes the shared tuple.

@@ -8,6 +8,7 @@ import pytest
 
 from concept_platform.agents import ProviderRequest, ProviderResponse
 from concept_platform.domains.dependencies import DOMAIN_DEPENDENCIES, DomainId
+from concept_platform.engineering_knowledge import DOMAIN_SUBMITTABLE_PROPERTY_IDS
 from concept_platform.layer_agents import (
     HANDOFF_DEPS,
     SHARED_RULES,
@@ -23,7 +24,11 @@ VERSION = "brief-v1"
 MANIFEST = "sha256:handoff"
 
 
-def assessment(domain: str, claims: tuple[tuple[str, Any], ...] = ()) -> dict[str, Any]:
+def assessment(
+    domain: str,
+    claims: tuple[tuple[str, Any], ...] = (),
+    property_ids: tuple[str, ...] = ("mass",),
+) -> dict[str, Any]:
     return {
         "project_id": PROJECT,
         "concept_id": CONCEPT,
@@ -34,13 +39,14 @@ def assessment(domain: str, claims: tuple[tuple[str, Any], ...] = ()) -> dict[st
         "layer_id": domain,
         "property_impacts": [
             {
-                "property_id": "mass",
-                "description": f"{domain} hands off one mass impact.",
+                "property_id": property_id,
+                "description": f"{domain} hands off one {property_id} impact.",
                 "engineering_implications": "Needs deterministic verification.",
                 "evidence_class": "ASSUMED",
                 "source_ids": [],
                 "confidence": "LOW",
             }
+            for property_id in property_ids
         ],
         "claims": [
             {
@@ -224,6 +230,62 @@ async def test_citing_an_upstream_that_was_not_handed_over_blocks_the_domain() -
     trace = result["coverage"]["layer_agent_trace"]["tool_results"]["chassis"]
     assert trace["error"] == "AgentBackendValidationError"
     assert "upstream:interior.h30_mm" in trace["reason"]
+
+
+@pytest.mark.asyncio
+async def test_a_property_id_outside_the_whitelist_blocks_the_domain() -> None:
+    """A model that answers `bom_cost` instead of `cost_mek` must not look successful.
+
+    Before this check the proposal was structurally valid, the cost row was silently
+    dropped by the projection and the approval screen reported "no domain submitted
+    cost this run" — with every test green.
+    """
+
+    domains = {"body": assessment("body", property_ids=("mass", "bom_cost"))}
+    result, _ = await run_node(("body",), domains)
+
+    assert result["node_status"]["layer_agent"] is NodeStatus.BLOCKED
+    trace = result["coverage"]["layer_agent_trace"]["tool_results"]["body"]
+    assert trace["error"] == "AgentBackendValidationError"
+    assert "bom_cost" in trace["reason"]
+    assert "cost_mek" in trace["reason"]  # the allowed set is quoted back
+
+
+@pytest.mark.asyncio
+async def test_a_registered_rubric_the_domain_does_not_own_is_still_rejected() -> None:
+    """`investment` has a rubric, but it is a platform-level finding, not a handover."""
+
+    domains = {"body": assessment("body", property_ids=("investment",))}
+    result, _ = await run_node(("body",), domains)
+
+    assert result["node_status"]["layer_agent"] is NodeStatus.BLOCKED
+    trace = result["coverage"]["layer_agent_trace"]["tool_results"]["body"]
+    assert "investment" in trace["reason"]
+
+
+@pytest.mark.asyncio
+async def test_the_allowed_property_ids_are_accepted() -> None:
+    """No false rejection: the full whitelist passes in one proposal."""
+
+    domains = {"body": assessment("body", property_ids=DOMAIN_SUBMITTABLE_PROPERTY_IDS)}
+    result, _ = await run_node(("body",), domains)
+
+    assert result["node_status"]["layer_agent"] is NodeStatus.SUPPORTED
+    impacts = result["coverage"]["layer_agent_trace"]["tool_results"]["body"]["assessment"][
+        "property_impacts"
+    ]
+    assert {impact["property_id"] for impact in impacts} == set(DOMAIN_SUBMITTABLE_PROPERTY_IDS)
+
+
+@pytest.mark.asyncio
+async def test_the_rejection_message_quotes_the_shared_tuple() -> None:
+    """The allowed set in the message is derived, so it cannot drift from the rubric."""
+
+    domains = {"body": assessment("body", property_ids=("bom_cost",))}
+    result, _ = await run_node(("body",), domains)
+
+    reason = result["coverage"]["layer_agent_trace"]["tool_results"]["body"]["reason"]
+    assert "allowed: " + ", ".join(DOMAIN_SUBMITTABLE_PROPERTY_IDS) in reason
 
 
 @pytest.mark.asyncio
