@@ -35,6 +35,9 @@ LAYER_SHARED_SYSTEM_PROMPT
 + SHARED_RULES（现有共享规则，保持最高优先级）
 ```
 
+§4 的"允许他人使用的方式"不是靠提示词自觉：上游域跑完后由平台把结构化 claims 交接给下游
+（`upstream_handoffs`），下游引用必须写成 `upstream:<上游 subject>`，后端按本轮实际交接集合校验。
+
 Layer Router 追加：`00-conflict-protocol.md §2` 的冲突分类与 §4 的单一事实所有者表，用于识别概念文本中
 可能引发跨域矛盾的线索（例如"2+1 座舱 + 短前后悬 + 长轴距"）。
 

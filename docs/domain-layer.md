@@ -106,6 +106,32 @@ one citable `EvidenceItem`.
 - Any assembly or invocation failure (missing identity, exhausted recursion, raising checkpointer)
   is reported as `FAIL` with the error type, never raised into the platform graph.
 
+## The legacy layer node now follows the same contract
+
+`layer_agents.py` used to forbid every cross-domain reference, which contradicted the handoff
+contract and the ownership table in `docs/agent-knowledge/00-conflict-protocol.md` §4
+("adas 引用算力/带宽", "thermal 据此校核热负荷"). Prompt wording alone could not fix it: the node
+dispatched all domains with one `asyncio.gather`, so a consumer ran before any upstream existed and
+could only invent the value it was told to cite.
+
+Four changes make the rule enforceable:
+
+- **Dependencies are derived, not duplicated.** `HANDOFF_DEPS` projects the five-domain chain onto
+  tool names through `KNOWLEDGE_DOMAIN_MAP`; `ee` and `thermal` are cross-cutting bases, so they
+  declare no upstream and nobody declares them.
+- **Dispatch is wave-ordered.** `plan_tool_waves` is a pure function: a tool joins the earliest wave
+  whose upstreams (restricted to the tools this run calls) have already finished. An upstream the
+  router did not select is projected away instead of deadlocking its consumers.
+- **The handoff is structured.** Downstream agents receive `upstream_handoffs` built from claims and
+  property impacts only. `summary` is excluded on purpose: handing over prose invites a consumer to
+  quote a sentence as a measured value.
+- **The backend enforces it.** A claim whose subject is `upstream:<subject>` must match a value handed
+  over this round; a claim that writes another domain's subject directly is rejected even when the
+  number matches. Both fail closed as `BLOCKED` with the reason in the trace.
+
+Cost: a full eight-domain run is five waves instead of one, so wall-clock latency grows with chain
+depth. The MVP scope (cockpit + powertrain) is two waves.
+
 ## Correction log carried into code
 
 | ID | Correction |
@@ -127,6 +153,7 @@ one citable `EvidenceItem`.
 | C-15 | The dependency graph is projected onto the domains actually built |
 | C-16 | Deadlock detection is a dispatch budget, not an unreachable "never ready" test |
 | C-17 | Market comes from `coverage.market`, falling back to an assembly parameter (default `CN`); the node never hard-codes it |
+| C-18 | The legacy layer node forbade all cross-domain use; the ban is replaced by the handoff contract (derived dependencies, wave dispatch, structured payload, backend reference check) |
 
 ## Tests
 
@@ -142,3 +169,8 @@ affinity, local-rule isolation, and the loud failure on a missing pack.
 `tests/test_mvp_layer.py` covers full-domain dispatch without a router, cross-cutting knowledge
 reaching the cockpit prompt, a missing envelope blocking the whole chain, the platform-node rollup
 shape, and fail-closed behaviour on incomplete state.
+
+`tests/test_layer_handoff.py` covers the derived dependency map against the car-domain chain, wave
+ordering, projection of an uncalled upstream, duplicate-call collapsing, the prose-free handoff
+payload, rejection of a fabricated `upstream:` reference, rejection of another domain's subject, and
+that a domain's own claims are not mistaken for cross-domain ones.

@@ -33,8 +33,12 @@ from concept_platform.concept_briefing import (
     make_idea_selection_node,
 )
 from concept_platform.graph import build_graph
-from concept_platform.layer_agents import create_layer_agent_node
-from concept_platform.rule_checks import ConflictCheckService, ConflictRuleEngine, make_conflict_check_node
+from concept_platform.layer_agents import create_layer_agent_node, plan_tool_waves
+from concept_platform.rule_checks import (
+    ConflictCheckService,
+    ConflictRuleEngine,
+    make_conflict_check_node,
+)
 from concept_platform.state import NodeStatus, RunState
 
 MANIFEST = "sha256:workflow-manifest"
@@ -52,6 +56,13 @@ MIRA_SENTENCES = (
 )
 
 DOMAINS = ("body", "interior", "chassis", "drive", "energy", "ee", "thermal", "adas")
+
+#: The node dispatches in handoff waves, not in router order, so the mock queue has to
+#: follow the execution order. Deriving it from the planner keeps the fixture honest
+#: if the five-domain chain ever changes.
+DOMAIN_CALL_ORDER = tuple(
+    name for wave in plan_tool_waves(DOMAINS) for name in wave
+)
 
 
 def base_proposal() -> dict[str, Any]:
@@ -318,7 +329,7 @@ async def test_full_front_to_conflict_flow_is_smooth(tmp_path) -> None:
     layer_responses = [ProviderResponse(structured_output=router_output(), model_version="mock-v1")]
     layer_responses.extend(
         ProviderResponse(structured_output=domain_output(domain), model_version="mock-v1")
-        for domain in DOMAINS
+        for domain in DOMAIN_CALL_ORDER
     )
     layer_responses.append(ProviderResponse(structured_output=router_output(), model_version="mock-v1"))
     layer_responses.append(

@@ -30,8 +30,9 @@ def test_required_output_rules_are_injected() -> None:
         "overall_assessment",
     ):
         assert field in LAYER_REQUIRED_OUTPUT_RULE
-    assert "Do not compare with other domains" in LAYER_REQUIRED_OUTPUT_RULE
-    assert "cross-domain dependencies" in LAYER_REQUIRED_OUTPUT_RULE
+    assert "Do not evaluate other domains" in LAYER_REQUIRED_OUTPUT_RULE
+    assert "upstream_handoffs" in LAYER_REQUIRED_OUTPUT_RULE
+    assert "upstream:<upstream subject>" in LAYER_REQUIRED_OUTPUT_RULE
     assert "architecture report" in LAYER_SHARED_SYSTEM_PROMPT
     for field in ("aggregation_summary", "target_comparison", "rationale", "missing_information"):
         assert field in PROPERTY_REQUIRED_OUTPUT_RULE
@@ -44,4 +45,5 @@ def test_domain_prompt_sections_have_no_cross_domain_content() -> None:
             assert key not in text
         for other in ("Chassis:", "Body:", "Energy:", "Thermal:", "E/E:"):
             assert other not in text
-    assert "其它领域" in SHARED_RULES
+    assert "upstream:" in SHARED_RULES
+    assert "不得替其它领域下结论" in SHARED_RULES
