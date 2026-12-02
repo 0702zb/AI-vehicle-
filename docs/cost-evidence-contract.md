@@ -11,9 +11,8 @@
 ## 1. 问题陈述
 
 `cost_mek` rubric 的 `required_evidence` 第三条是 "Registered deterministic cost outputs where
-available"（`engineering_knowledge.py:463`）。这条输入的**生产者不存在**：没有成本库、没有单价
-表、没有目标 MEK 的注入口。结果是在终审材料里"成本未被评估"这件事**根本不出现**——专家看到
-一份完整报告，不会想到问成本。
+available"。这条输入的**生产者不存在**：没有成本库、没有单价表、没有目标 MEK 的注入口。
+结果是在终审材料里"成本未被评估"这件事**根本不出现**——专家看到一份完整报告，不会想到问成本。
 
 本契约的目标不是补齐一个金额，而是让"缺"这件事在终审材料里可见、可分类、可追问。一个没有
 来源的数字会把追问关掉；一个显式标注的缺口才会把它打开。
@@ -149,7 +148,9 @@ view = build_cost_view(run_state)   # run_state 是平台 RunState 的 dict 形�
 - **真实 LLM 是否遵守字段要求，尚无证据。** mock 链路里域 Agent 不产 `cost_mek`，所以当前
   验证只到"投影正确"，未到"模型遵守"。接入真实凭据后需跑一次全五域，检查返回里是否含
   `cost_mek`、`delta_basis` 的写法、以及在无依据时是否真的给 null 而不是 0。
-- **`cost_mek` 这个 id 目前三处独立定义**（投影常量、asyncio 提示词白名单、rubric 键）。改名会
-  让成本视图静默变空。收敛方案见 `docs/domain-layer.md` 的 "Single source for property ids"。
+- **`cost_mek` 的单一源已收敛**：`PROPERTY_COST_MEK` 定义在 `engineering_knowledge.py`，
+  提示词白名单与投影常量都从它派生，`tests/test_property_ids.py` 钉住三条关系。
+  仍需注意现有提示词断言是**子串断言**（`"cost_mek" in rule`），把 id 改成含 `cost_mek` 的
+  新名字不会让那条测试变红——真正的护栏是新加的三条。
 - **没有成本库**。所有行的 `evidence_class` 最高只能到 `ASSUMED`，除非域 Agent 引用了已验证的
   成本证据（此时 `source_ids` 必须指向该证据）。

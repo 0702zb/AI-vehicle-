@@ -360,6 +360,22 @@ DOMAIN_PACKS: dict[str, DomainPack] = {
     ),
 }
 
+#: The one property id that carries a domain cost increment. Defined as a constant
+#: because the same id is the rubric key, the domain prompt whitelist and the cost
+#: projection filter; three copies of one string fail silently and never raise.
+PROPERTY_COST_MEK = "cost_mek"
+
+#: Property ids a domain agent may declare. Narrower than ``PROPERTY_RUBRICS`` on
+#: purpose: investment / cop / durability are platform-level findings derived across
+#: domains, not something a single domain can hand over. The domain prompts build
+#: their whitelist from this tuple, so a new submittable property is added once.
+DOMAIN_SUBMITTABLE_PROPERTY_IDS: tuple[str, ...] = (
+    "mass",
+    "package_space",
+    "efficiency_range",
+    PROPERTY_COST_MEK,
+)
+
 PROPERTY_RUBRICS: dict[str, PropertyRubric] = {
     "mass": PropertyRubric(
         property_id="mass",
@@ -450,8 +466,8 @@ PROPERTY_RUBRICS: dict[str, PropertyRubric] = {
             "Final verdict",
         ),
     ),
-    "cost_mek": PropertyRubric(
-        property_id="cost_mek",
+    PROPERTY_COST_MEK: PropertyRubric(
+        property_id=PROPERTY_COST_MEK,
         property_name="Cost vs. MEK",
         objective="Evaluate concept cost implications against the defined vehicle cost target.",
         evaluation_dimensions=(

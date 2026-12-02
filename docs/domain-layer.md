@@ -177,19 +177,27 @@ tell "no domain measured cost" from "this runtime has nowhere to put a number".
 Facts are not a handoff. They are not comparable across domains, they are not re-cited by a
 downstream domain, and nothing checks their provenance. The gap above still stands.
 
-## Single source for property ids (方案，未实施)
+## Single source for property ids (已实施)
 
-### 现状：`cost_mek` 有三处独立定义
+### 现状：`cost_mek` 曾有六处独立定义
 
 | 位置 | 形态 | 作用 |
 | --- | --- | --- |
-| `engineering_knowledge.py:453` | `PROPERTY_RUBRICS` 的字典键 + `property_id=` 参数 | rubric 表的权威 |
-| `layer_agents.py:545` | 提示词里的字符串白名单 `... efficiency_range、cost_mek。` | 告诉模型可以声明哪些属性 |
-| `presentation.py:34` | `_COST_PROPERTY_ID = "cost_mek"` | 成本投影的筛选项 |
+| `engineering_knowledge.PROPERTY_RUBRICS` 的键 | 字典键 | rubric 表的权威 |
+| 同一 rubric 的 `property_id=` 参数 | 与上一行重复，改动需同步两处 | rubric 自述 |
+| `layer_agents` 域 Agent 的 `system_instruction` | 提示词字符串白名单 | 告诉模型可以声明哪些属性 |
+| `prompts.LAYER_REQUIRED_OUTPUT_RULE` | 英文成本段 | 说明增量字段怎么填 |
+| `layer_agents.SHARED_RULES` | 中文成本段 | 同上，中文一套 |
+| `domains.prompts.POLICY_TEMPLATE` | 域子图的成本段 | 同上，第三套 |
+| `presentation._COST_PROPERTY_ID` | 成本投影的筛选项 | 决定审批台显示哪些行 |
 
-**失效方式不是报错，是静默。** 任何一处改名，另外两处依然工作：成本表变成每域"未提供"，
+**失效方式不是报错，是静默。** 任何一处改名，其余几处依然工作：成本表变成每域"未提供"，
 rubric 依然被注册，提示词依然允许旧 id。界面上表现为"这一轮没有域提成本"，而没有任何断言失败。
 这和 C-25 修掉的那类缺陷同源——把同一事实的字符串副本分散在多个模块，靠人工同步维持一致。
+
+三处 prose（`prompts.py` / `SHARED_RULES` / `POLICY_TEMPLATE`）已被 `tests/test_layer_prompts.py`
+锁住存在性，但锁的是子串：`assert "cost_mek" in rule` 在把 id 改成 `cost_mek_cny` 后仍然通过。
+真正裸奔的是 `presentation._COST_PROPERTY_ID`——改名后提示词测试全绿，只有成本投影变黑。
 
 ### 约束
 
@@ -266,6 +274,24 @@ def test_every_submittable_property_id_has_a_rubric() -> None:
 的键从字面量变成变量后，若有测试按字符串字面量断言字典键，需要一起改——`grep "cost_mek"` 可见
 范围可控。
 
+### 实施结果
+
+按方案 A + 方案 C 落地，提示词文本逐字不变（改后 `domain_tool_system_instruction("body")`
+仍包含原文白名单句）。
+
+| 改动 | 文件 |
+| --- | --- |
+| 新增 `PROPERTY_COST_MEK`、`DOMAIN_SUBMITTABLE_PROPERTY_IDS`；rubric 键与参数改用常量 | `engineering_knowledge.py` |
+| 抽出 `domain_tool_system_instruction()`，白名单由 `"、".join(DOMAIN_SUBMITTABLE_PROPERTY_IDS)` 生成 | `layer_agents.py` |
+| `_COST_PROPERTY_ID` 改为引用常量 | `presentation.py` |
+| 四条一致性测试（子集、键等于 `property_id`、投影指向已注册 rubric、白名单由元组生成） | `tests/test_property_ids.py` |
+
+第四条测试是文档原先认为做不到的那一条：投影常量虽然住在 `presentation`，测试可以直接 import
+它做断言，不需要从提示词侧反推。因此"投影与 rubric 不一致"现在也会失败。
+
+未做：第 4 步的后端校验。它把提示词约束变成拒绝路径，会改变 `run_tool` 的失败语义，需要单独
+一笔提交并同步域层文档。
+
 ## Correction log carried into code
 
 | ID | Correction |
@@ -295,6 +321,7 @@ def test_every_submittable_property_id_has_a_rubric() -> None:
 | C-23 | The cost increment is an optional typed amount on `PropertyImpact` (`delta_value` / `delta_unit` / `delta_basis`). The projection normalises basis spellings, sums only per-vehicle amounts that share one non-empty unit, sums a domain's own same-basis parts and flags a mixed set, and reports an absent or unpriced domain as a gap, never as zero — an incomplete total must not read as a complete one at the approval gate |
 | C-24 | The subgraph reports facts, not only statuses: `domain_assessments` → `DomainLayerResult.assessments`. The population of the cost table is every domain that ran (`domain_status`), so the deterministic body assembly shows up as a gap instead of vanishing from the table |
 | C-25 | Cost is summed in one currency. `RMB` / `元` / `¥` / `人民币` normalise to `CNY`; any other code is displayed and excluded from the total rather than added without a rate. A blocked or failed domain is labelled "not run", which is different from "no record submitted" |
+| C-26 | A property id that appears as a rubric key, a prompt whitelist entry and a projection filter is one fact with three copies. `PROPERTY_COST_MEK` and `DOMAIN_SUBMITTABLE_PROPERTY_IDS` now live next to the rubric table and the other sites derive from them; `tests/test_property_ids.py` pins the three relationships prose assertions cannot see (the existing `"cost_mek" in rule` check still passes after a rename to `cost_mek_cny`, because it is a substring test) |
 
 ## Tests
 
@@ -314,6 +341,11 @@ shape, and fail-closed behaviour on incomplete state.
 `tests/test_cost_view.py` covers the priced / submitted-but-unpriced / absent trio, refusal to sum
 across bases and currencies, rejection of string and boolean amounts, the trace fallback, the
 summary and terminal projection, and that `extra="forbid"` still rejects a misspelled cost field.
+
+`tests/test_property_ids.py` covers the three relationships that keep one property id from drifting
+into three: the domain whitelist is a subset of the rubric table, every rubric is keyed by its own
+`property_id`, the cost projection filter names a registered rubric, and the prompt whitelist is
+generated from the shared tuple rather than written out again.
 
 `tests/test_layer_handoff.py` covers the derived dependency map against the car-domain chain, wave
 ordering, projection of an uncalled upstream, duplicate-call collapsing, the prose-free handoff
