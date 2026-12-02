@@ -347,6 +347,12 @@ def build_demo_graph(use_rag: bool = False, events: list[dict[str, Any]] | None 
 
     def traced_layer_route(state: RunState) -> str:
         decision = route_after_layer_agent(state)
+        # This demo has no conflict_check node: on the platform graph a successful
+        # layer run enters conflict checking first, here it goes straight to the
+        # property agent. Without the mapping the graph raises KeyError on the
+        # platform edge name this demo never registered.
+        if decision == "conflict_check":
+            decision = "property_agent"
         events.append({"stage": "layer_route", "decision": decision})
         return decision
 

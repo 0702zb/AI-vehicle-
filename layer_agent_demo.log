@@ -14,25 +14,19 @@
 [3] Layer Agent（路由 LLM）输出 JSON
 {
   "status": "supported",
-  "summary": "本提案分析了轻量城市通勤舱的设计需求，重点关注车身结构、动力系统和底盘性能的权衡。",
-  "reasoning": "根据概念A的描述，轻量城市通勤舱强调低风阻外观和车身结构的可维修性，这直接指向了body领域的调用。同时，动力与热管理的快充便利性和冬季续航稳定性要求涉及energy领域的分析。底盘在城市低速工况下的滤振与转向响应优化则需要chassis领域的支持。由于概念中没有涉及其他领域的需求，因此不需要调用其它领域工具。",
+  "summary": "概念以文字描述为主，调用车身与底盘工具给出工程权衡建议。",
+  "reasoning": "概念强调轻量通勤与城市工况，需要 body 与 chassis 细化文字性建议。",
   "tool_calls": [
     {
       "tool_name": "body",
       "arguments": {
-        "focus": "低风阻外观设计与车身结构的轻量化"
-      }
-    },
-    {
-      "tool_name": "energy",
-      "arguments": {
-        "focus": "动力系统的快充便利性与冬季续航稳定性"
+        "focus": "低风阻轮廓与轻量化骨架的文字性权衡"
       }
     },
     {
       "tool_name": "chassis",
       "arguments": {
-        "focus": "底盘在城市低速工况下的滤振与转向响应优化"
+        "focus": "城市工况滤振与转向响应的文字性建议"
       }
     }
   ]
@@ -41,39 +35,40 @@
 [5.body] 车身子 Agent 输出 JSON
 {
   "status": "supported",
-  "summary": "The architecture emphasizes a lightweight body structure utilizing a steel-aluminum hybrid approach to enhance repairability while maintaining crash safety. The design incorporates a low-drag exterior profile with features such as hidden door handles and an active grille for improved aerodynamics. An engineering trade-off exists between achieving optimal aerodynamic performance and ensuring effective crash load paths, with the assumption that structural integrity must not be compromised for weight reduction."
+  "domain": "body",
+  "summary": "车身设计以水滴形低风阻轮廓和隐藏式门把手为主，配合钢铝混合骨架按载荷路径选材。造型收益需要与模具、装配和维修可达性权衡；钢铝连接工艺与短前后悬的碰撞传力空间是主要工程约束。当前仅有文字描述，结论限于方向性可行，仍需碰撞与风洞验证。",
+  "evidence_refs": [
+    "ev-body-01"
+  ]
 }
 [4.chassis] 底盘子 Agent RAG 命中: ev-chassis-01
 [5.chassis] 底盘子 Agent 输出 JSON
 {
   "status": "supported",
-  "summary": "The architecture focuses on optimizing vibration isolation and steering response for the chassis in urban low-speed conditions. Key components affected include the suspension system and steering mechanism, which are designed to retain mechanical redundancy while enhancing ride comfort. An engineering trade-off exists between achieving lightweight construction and maintaining collision safety, with the assumption that a balance can be struck without compromising structural integrity."
+  "domain": "chassis",
+  "summary": "底盘设计以悬架几何、阻尼与转向匹配改善城市低速滤振和转向响应，并保留制动与转向冗余。长轴距和轻量化车身改变了簧载质量分布，需要在舒适性与侧倾支撑之间取舍。冗余机构会带来布置和质量代价；没有确定性动力学结果时，结论仅为方向性建议。",
+  "evidence_refs": [
+    "ev-chassis-01"
+  ]
 }
 [6] 最终结果摘要
 {
   "node_status": {
     "orchestrator": "supported",
-    "layer_agent": "assumption"
+    "layer_agent": "supported"
   },
   "tool_calls": [
     {
       "tool_name": "body",
       "arguments": {
-        "focus": "低风阻外观设计与车身结构的轻量化"
+        "focus": "低风阻轮廓与轻量化骨架的文字性权衡"
       },
       "status": "supported"
     },
     {
-      "tool_name": "energy",
-      "arguments": {
-        "focus": "动力系统的快充便利性与冬季续航稳定性"
-      },
-      "status": "assumption"
-    },
-    {
       "tool_name": "chassis",
       "arguments": {
-        "focus": "底盘在城市低速工况下的滤振与转向响应优化"
+        "focus": "城市工况滤振与转向响应的文字性建议"
       },
       "status": "supported"
     }
@@ -81,9 +76,11 @@
   "tool_results": {
     "body": {
       "status": "supported",
-      "summary": "The architecture emphasizes a lightweight body structure utilizing a steel-aluminum hybrid approach to enhance repairability while maintaining crash safety. The design incorporates a low-drag exterior profile with features such as hidden door handles and an active grille for improved aerodynamics. An engineering trade-off exists between achieving optimal aerodynamic performance and ensuring effective crash load paths, with the assumption that structural integrity must not be compromised for weight reduction.",
+      "summary": "车身设计以水滴形低风阻轮廓和隐藏式门把手为主，配合钢铝混合骨架按载荷路径选材。造型收益需要与模具、装配和维修可达性权衡；钢铝连接工艺与短前后悬的碰撞传力空间是主要工程约束。当前仅有文字描述，结论限于方向性可行，仍需碰撞与风洞验证。",
       "directives": [],
-      "evidence_refs": [],
+      "evidence_refs": [
+        "ev-body-01"
+      ],
       "rag_context": [
         {
           "evidence_id": "ev-body-01",
@@ -94,58 +91,44 @@
           "domain": "body"
         }
       ],
+      "upstream_handoffs": [],
       "assessment": {
         "project_id": "demo-project",
         "concept_id": "demo-concept",
         "concept_version": "brief-v1",
         "context_manifest_hash": "sha256:demo",
         "status": "supported",
-        "summary": "The architecture emphasizes a lightweight body structure utilizing a steel-aluminum hybrid approach to enhance repairability while maintaining crash safety. The design incorporates a low-drag exterior profile with features such as hidden door handles and an active grille for improved aerodynamics. An engineering trade-off exists between achieving optimal aerodynamic performance and ensuring effective crash load paths, with the assumption that structural integrity must not be compromised for weight reduction.",
+        "summary": "车身设计以水滴形低风阻轮廓和隐藏式门把手为主，配合钢铝混合骨架按载荷路径选材。造型收益需要与模具、装配和维修可达性权衡；钢铝连接工艺与短前后悬的碰撞传力空间是主要工程约束。当前仅有文字描述，结论限于方向性可行，仍需碰撞与风洞验证。",
+        "evidence_refs": [
+          {
+            "evidence_id": "ev-body-01",
+            "project_id": "demo-project",
+            "version": "v1",
+            "context_manifest_hash": "sha256:demo"
+          }
+        ],
         "layer_id": "body",
         "property_impacts": [
           {
-            "description": "The lightweight structure aims to reduce overall vehicle mass, enhancing efficiency.",
-            "evidence_class": "VERIFIED",
+            "description": "钢铝混合骨架按载荷路径选材，理论上比全钢方案更利于减重。",
+            "evidence_class": "ASSUMED",
             "source_ids": [],
-            "engineering_implications": "A lighter body can improve energy efficiency but may require careful consideration of crash performance and structural integrity.",
-            "confidence": "HIGH",
+            "engineering_implications": "减重收益取决于连接工艺与加强件数量，需与碰撞传力要求一并确认。",
+            "confidence": "LOW",
             "property_id": "mass"
           }
         ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-      }
-    },
-    "energy": {
-      "status": "assumption",
-      "summary": "The architecture focuses on optimizing the battery system and high-voltage (HV) architecture to enhance fast charging convenience and winter range stability for urban commuting. Key components affected include the battery management system, charging system, and energy management algorithms. An engineering trade-off exists between battery capacity and weight; increasing capacity may enhance range but also increase weight, impacting vehicle efficiency and handling.",
-      "directives": [],
-      "evidence_refs": [],
-      "rag_context": [],
-      "assessment": {
-        "project_id": "demo-project",
-        "concept_id": "demo-concept",
-        "concept_version": "brief-v1",
-        "context_manifest_hash": "sha256:demo",
-        "status": "assumption",
-        "summary": "The architecture focuses on optimizing the battery system and high-voltage (HV) architecture to enhance fast charging convenience and winter range stability for urban commuting. Key components affected include the battery management system, charging system, and energy management algorithms. An engineering trade-off exists between battery capacity and weight; increasing capacity may enhance range but also increase weight, impacting vehicle efficiency and handling.",
-        "layer_id": "energy",
-        "property_impacts": [
-          {
-            "description": "The trade-off between battery capacity and vehicle weight affects overall energy efficiency and range.",
-            "evidence_class": "UNKNOWN",
-            "engineering_implications": "Higher battery capacity can improve range but may lead to increased weight, negatively impacting efficiency.",
-            "confidence": "MEDIUM",
-            "property_id": "efficiency_range"
-          }
-        ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
+        "overall_assessment": "FEASIBLE_WITH_CONDITIONS",
+        "domain": "body"
       }
     },
     "chassis": {
       "status": "supported",
-      "summary": "The architecture focuses on optimizing vibration isolation and steering response for the chassis in urban low-speed conditions. Key components affected include the suspension system and steering mechanism, which are designed to retain mechanical redundancy while enhancing ride comfort. An engineering trade-off exists between achieving lightweight construction and maintaining collision safety, with the assumption that a balance can be struck without compromising structural integrity.",
+      "summary": "底盘设计以悬架几何、阻尼与转向匹配改善城市低速滤振和转向响应，并保留制动与转向冗余。长轴距和轻量化车身改变了簧载质量分布，需要在舒适性与侧倾支撑之间取舍。冗余机构会带来布置和质量代价；没有确定性动力学结果时，结论仅为方向性建议。",
       "directives": [],
-      "evidence_refs": [],
+      "evidence_refs": [
+        "ev-chassis-01"
+      ],
       "rag_context": [
         {
           "evidence_id": "ev-chassis-01",
@@ -156,25 +139,37 @@
           "domain": "chassis"
         }
       ],
+      "upstream_handoffs": [
+        "body"
+      ],
       "assessment": {
         "project_id": "demo-project",
         "concept_id": "demo-concept",
         "concept_version": "brief-v1",
         "context_manifest_hash": "sha256:demo",
         "status": "supported",
-        "summary": "The architecture focuses on optimizing vibration isolation and steering response for the chassis in urban low-speed conditions. Key components affected include the suspension system and steering mechanism, which are designed to retain mechanical redundancy while enhancing ride comfort. An engineering trade-off exists between achieving lightweight construction and maintaining collision safety, with the assumption that a balance can be struck without compromising structural integrity.",
+        "summary": "底盘设计以悬架几何、阻尼与转向匹配改善城市低速滤振和转向响应，并保留制动与转向冗余。长轴距和轻量化车身改变了簧载质量分布，需要在舒适性与侧倾支撑之间取舍。冗余机构会带来布置和质量代价；没有确定性动力学结果时，结论仅为方向性建议。",
+        "evidence_refs": [
+          {
+            "evidence_id": "ev-chassis-01",
+            "project_id": "demo-project",
+            "version": "v1",
+            "context_manifest_hash": "sha256:demo"
+          }
+        ],
         "layer_id": "chassis",
         "property_impacts": [
           {
-            "description": "Optimizing chassis for low-speed urban conditions may enhance overall vehicle efficiency.",
-            "evidence_class": "VERIFIED",
+            "description": "增加阻尼元件与冗余执行机构会带来底盘质量上升方向的影响。",
+            "evidence_class": "UNKNOWN",
             "source_ids": [],
-            "engineering_implications": "Improved vibration isolation and steering response can lead to better energy management and reduced wear on components.",
-            "confidence": "HIGH",
-            "property_id": "efficiency_range"
+            "engineering_implications": "质量增加会抵消部分轻量化收益，需结合确定性结果确认。",
+            "confidence": "LOW",
+            "property_id": "mass"
           }
         ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
+        "overall_assessment": "FEASIBLE_WITH_CONDITIONS",
+        "domain": "chassis"
       }
     }
   }
@@ -194,25 +189,19 @@
 [3] Layer Agent（路由 LLM）输出 JSON
 {
   "status": "supported",
-  "summary": "本提案针对轻量城市通勤舱的设计，强调在轻量化、风阻、碰撞安全、底盘舒适性与成本之间的权衡。",
-  "reasoning": "根据概念A的描述，轻量城市通勤舱需要在多个工程领域进行权衡。首先，低风阻外观的设计要求调用body工具，以优化车身形状和材料选择，确保在城市通勤中实现最佳的空气动力学性能。其次，底盘的舒适性和响应性是城市低速工况下的重要考虑，因此需要调用chassis工具，专注于滤振和转向响应的优化。最后，动力与热管理的设计需要关注快充便利性和冬季续航稳定性，因此调用energy工具来确保电池和动力系统的高效性。其他领域如安全性虽然重要，但在本次分析中不作为主要关注点，因为概念已明确强调了碰撞安全的必要性，且相关设计已在body和chassis工具中得到考虑。",
+  "summary": "概念以文字描述为主，调用车身与底盘工具给出工程权衡建议。",
+  "reasoning": "概念强调轻量通勤与城市工况，需要 body 与 chassis 细化文字性建议。",
   "tool_calls": [
     {
       "tool_name": "body",
       "arguments": {
-        "focus": "优化车身形状与材料选择，以实现低风阻和轻量化"
+        "focus": "低风阻轮廓与轻量化骨架的文字性权衡"
       }
     },
     {
       "tool_name": "chassis",
       "arguments": {
-        "focus": "优化底盘的滤振与转向响应，以提升城市低速工况下的舒适性"
-      }
-    },
-    {
-      "tool_name": "energy",
-      "arguments": {
-        "focus": "确保动力系统的快充便利性与冬季续航稳定性"
+        "focus": "城市工况滤振与转向响应的文字性建议"
       }
     }
   ]
@@ -221,13 +210,17 @@
 [5.body] 车身子 Agent 输出 JSON
 {
   "status": "supported",
-  "summary": "The architecture emphasizes a lightweight body structure utilizing a steel-aluminum hybrid approach to enhance repairability while maintaining low aerodynamic drag through a streamlined design. Key components affected include the body-in-white (BIW) structure and closures, which are designed to optimize weight and crash safety. An engineering trade-off exists between achieving lightweight construction and ensuring crash safety, with the assumption that material choices will meet regulatory compliance without compromising structural integrity."
+  "domain": "body",
+  "summary": "车身设计以水滴形低风阻轮廓和隐藏式门把手为主，配合钢铝混合骨架按载荷路径选材。造型收益需要与模具、装配和维修可达性权衡；钢铝连接工艺与短前后悬的碰撞传力空间是主要工程约束。当前仅有文字描述，结论限于方向性可行，仍需碰撞与风洞验证。",
+  "evidence_refs": []
 }
 [4.chassis] 底盘子 Agent RAG 命中: 无
 [5.chassis] 底盘子 Agent 输出 JSON
 {
   "status": "supported",
-  "summary": "The architecture focuses on optimizing the chassis for improved vibration damping and steering response in urban low-speed conditions. Key components affected include the suspension system and steering mechanism, which must balance comfort and responsiveness. An engineering trade-off exists between lightweight materials for efficiency and the need for robust structural integrity to ensure safety during urban driving scenarios."
+  "domain": "chassis",
+  "summary": "底盘设计以悬架几何、阻尼与转向匹配改善城市低速滤振和转向响应，并保留制动与转向冗余。长轴距和轻量化车身改变了簧载质量分布，需要在舒适性与侧倾支撑之间取舍。冗余机构会带来布置和质量代价；没有确定性动力学结果时，结论仅为方向性建议。",
+  "evidence_refs": []
 }
 [6] 最终结果摘要
 {
@@ -239,21 +232,14 @@
     {
       "tool_name": "body",
       "arguments": {
-        "focus": "优化车身形状与材料选择，以实现低风阻和轻量化"
+        "focus": "低风阻轮廓与轻量化骨架的文字性权衡"
       },
       "status": "supported"
     },
     {
       "tool_name": "chassis",
       "arguments": {
-        "focus": "优化底盘的滤振与转向响应，以提升城市低速工况下的舒适性"
-      },
-      "status": "supported"
-    },
-    {
-      "tool_name": "energy",
-      "arguments": {
-        "focus": "确保动力系统的快充便利性与冬季续航稳定性"
+        "focus": "城市工况滤振与转向响应的文字性建议"
       },
       "status": "supported"
     }
@@ -261,80 +247,64 @@
   "tool_results": {
     "body": {
       "status": "supported",
-      "summary": "The architecture emphasizes a lightweight body structure utilizing a steel-aluminum hybrid approach to enhance repairability while maintaining low aerodynamic drag through a streamlined design. Key components affected include the body-in-white (BIW) structure and closures, which are designed to optimize weight and crash safety. An engineering trade-off exists between achieving lightweight construction and ensuring crash safety, with the assumption that material choices will meet regulatory compliance without compromising structural integrity.",
+      "summary": "车身设计以水滴形低风阻轮廓和隐藏式门把手为主，配合钢铝混合骨架按载荷路径选材。造型收益需要与模具、装配和维修可达性权衡；钢铝连接工艺与短前后悬的碰撞传力空间是主要工程约束。当前仅有文字描述，结论限于方向性可行，仍需碰撞与风洞验证。",
       "directives": [],
       "evidence_refs": [],
       "rag_context": [],
+      "upstream_handoffs": [],
       "assessment": {
         "project_id": "demo-project",
         "concept_id": "demo-concept",
         "concept_version": "brief-v1",
         "context_manifest_hash": "sha256:demo",
         "status": "supported",
-        "summary": "The architecture emphasizes a lightweight body structure utilizing a steel-aluminum hybrid approach to enhance repairability while maintaining low aerodynamic drag through a streamlined design. Key components affected include the body-in-white (BIW) structure and closures, which are designed to optimize weight and crash safety. An engineering trade-off exists between achieving lightweight construction and ensuring crash safety, with the assumption that material choices will meet regulatory compliance without compromising structural integrity.",
+        "summary": "车身设计以水滴形低风阻轮廓和隐藏式门把手为主，配合钢铝混合骨架按载荷路径选材。造型收益需要与模具、装配和维修可达性权衡；钢铝连接工艺与短前后悬的碰撞传力空间是主要工程约束。当前仅有文字描述，结论限于方向性可行，仍需碰撞与风洞验证。",
+        "evidence_refs": [],
         "layer_id": "body",
         "property_impacts": [
           {
-            "description": "The lightweight design aims to reduce overall vehicle mass, enhancing efficiency.",
-            "evidence_class": "UNKNOWN",
-            "engineering_implications": "A reduction in mass can improve energy efficiency and performance but may require careful selection of materials to ensure crash safety.",
-            "confidence": "MEDIUM",
+            "description": "钢铝混合骨架按载荷路径选材，理论上比全钢方案更利于减重。",
+            "evidence_class": "ASSUMED",
+            "source_ids": [],
+            "engineering_implications": "减重收益取决于连接工艺与加强件数量，需与碰撞传力要求一并确认。",
+            "confidence": "LOW",
             "property_id": "mass"
           }
         ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
+        "overall_assessment": "FEASIBLE_WITH_CONDITIONS",
+        "domain": "body"
       }
     },
     "chassis": {
       "status": "supported",
-      "summary": "The architecture focuses on optimizing the chassis for improved vibration damping and steering response in urban low-speed conditions. Key components affected include the suspension system and steering mechanism, which must balance comfort and responsiveness. An engineering trade-off exists between lightweight materials for efficiency and the need for robust structural integrity to ensure safety during urban driving scenarios.",
+      "summary": "底盘设计以悬架几何、阻尼与转向匹配改善城市低速滤振和转向响应，并保留制动与转向冗余。长轴距和轻量化车身改变了簧载质量分布，需要在舒适性与侧倾支撑之间取舍。冗余机构会带来布置和质量代价；没有确定性动力学结果时，结论仅为方向性建议。",
       "directives": [],
       "evidence_refs": [],
       "rag_context": [],
+      "upstream_handoffs": [
+        "body"
+      ],
       "assessment": {
         "project_id": "demo-project",
         "concept_id": "demo-concept",
         "concept_version": "brief-v1",
         "context_manifest_hash": "sha256:demo",
         "status": "supported",
-        "summary": "The architecture focuses on optimizing the chassis for improved vibration damping and steering response in urban low-speed conditions. Key components affected include the suspension system and steering mechanism, which must balance comfort and responsiveness. An engineering trade-off exists between lightweight materials for efficiency and the need for robust structural integrity to ensure safety during urban driving scenarios.",
+        "summary": "底盘设计以悬架几何、阻尼与转向匹配改善城市低速滤振和转向响应，并保留制动与转向冗余。长轴距和轻量化车身改变了簧载质量分布，需要在舒适性与侧倾支撑之间取舍。冗余机构会带来布置和质量代价；没有确定性动力学结果时，结论仅为方向性建议。",
+        "evidence_refs": [],
         "layer_id": "chassis",
         "property_impacts": [
           {
-            "description": "Optimizing chassis components for better vibration damping and steering response.",
+            "description": "增加阻尼元件与冗余执行机构会带来底盘质量上升方向的影响。",
             "evidence_class": "UNKNOWN",
-            "engineering_implications": "Improved comfort and handling in urban environments may lead to increased energy efficiency during low-speed operation.",
-            "confidence": "MEDIUM",
-            "property_id": "efficiency_range"
+            "source_ids": [],
+            "engineering_implications": "质量增加会抵消部分轻量化收益，需结合确定性结果确认。",
+            "confidence": "LOW",
+            "property_id": "mass"
           }
         ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-      }
-    },
-    "energy": {
-      "status": "supported",
-      "summary": "The architecture focuses on optimizing the battery system and high-voltage (HV) architecture to ensure fast charging convenience and stable winter range for urban commuting. Key components affected include the battery management system, charging system, and energy management algorithms. An engineering trade-off exists between battery capacity and weight; increasing capacity may enhance range but also increase weight, impacting vehicle efficiency and handling.",
-      "directives": [],
-      "evidence_refs": [],
-      "rag_context": [],
-      "assessment": {
-        "project_id": "demo-project",
-        "concept_id": "demo-concept",
-        "concept_version": "brief-v1",
-        "context_manifest_hash": "sha256:demo",
-        "status": "supported",
-        "summary": "The architecture focuses on optimizing the battery system and high-voltage (HV) architecture to ensure fast charging convenience and stable winter range for urban commuting. Key components affected include the battery management system, charging system, and energy management algorithms. An engineering trade-off exists between battery capacity and weight; increasing capacity may enhance range but also increase weight, impacting vehicle efficiency and handling.",
-        "layer_id": "energy",
-        "property_impacts": [
-          {
-            "description": "The trade-off between battery capacity and vehicle weight affects overall efficiency and range.",
-            "evidence_class": "UNKNOWN",
-            "engineering_implications": "Higher battery capacity can lead to increased weight, which may reduce efficiency and handling performance, especially in urban environments.",
-            "confidence": "MEDIUM",
-            "property_id": "efficiency_range"
-          }
-        ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
+        "overall_assessment": "FEASIBLE_WITH_CONDITIONS",
+        "domain": "chassis"
       }
     }
   }
