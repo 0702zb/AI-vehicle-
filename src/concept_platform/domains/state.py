@@ -8,7 +8,7 @@ never carries evidence prose, proposals, or engineering values.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Annotated, TypedDict
+from typing import Annotated, Any, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -32,6 +32,10 @@ class DomainGraphState(TypedDict):
     model_versions: Annotated[dict[str, str], merge_mappings]
     domain_status: Annotated[dict[str, NodeStatus], merge_mappings]
     domain_output_refs: Annotated[dict[str, list[str]], merge_mappings]
+    #: Comparable facts per domain, not prose. The cost projection and the Property
+    #: Agent read this; without it the subgraph hands over a status and a payload
+    #: but nothing a consumer can evaluate.
+    domain_assessments: Annotated[dict[str, dict[str, Any]], merge_mappings]
     coverage: Annotated[dict[str, bool], merge_mappings]
     dispatch_attempts: Annotated[dict[str, int], merge_mappings]
 
@@ -50,6 +54,8 @@ class DomainStateModel(BaseModel):
     model_versions: dict[str, str]
     domain_status: dict[str, NodeStatus]
     domain_output_refs: dict[str, list[str]]
+    # Default empty so a payload queued before this field existed still validates.
+    domain_assessments: dict[str, dict[str, Any]] = Field(default_factory=dict)
     coverage: dict[str, bool]
     dispatch_attempts: dict[str, int]
 
@@ -83,6 +89,7 @@ def initial_domain_state(
         "model_versions": dict(model_versions or {}),
         "domain_status": {},
         "domain_output_refs": {},
+        "domain_assessments": {},
         "coverage": {},
         "dispatch_attempts": {},
     }

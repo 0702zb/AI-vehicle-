@@ -166,6 +166,106 @@ Closing it requires reading the upstream proposal artifact inside the subgraph (
 `DomainTaskInput` field) and deciding whether the subgraph or `layer_agents.py` is the single runtime;
 until then only the legacy node is contract-complete.
 
+### What the subgraph does report (facts, not a handoff)
+
+`DomainProposal` now carries typed `property_impacts`, the domain node writes them into
+`domain_assessments`, and `DomainLayerResult.as_payload()` hands them out under `assessments`.
+Before this the subgraph reported a status and a free-form `handoff` but no comparable fact, so a
+consumer that switched the runtime saw every domain as "not provided" — the projection could not
+tell "no domain measured cost" from "this runtime has nowhere to put a number".
+
+Facts are not a handoff. They are not comparable across domains, they are not re-cited by a
+downstream domain, and nothing checks their provenance. The gap above still stands.
+
+## Single source for property ids (方案，未实施)
+
+### 现状：`cost_mek` 有三处独立定义
+
+| 位置 | 形态 | 作用 |
+| --- | --- | --- |
+| `engineering_knowledge.py:453` | `PROPERTY_RUBRICS` 的字典键 + `property_id=` 参数 | rubric 表的权威 |
+| `layer_agents.py:545` | 提示词里的字符串白名单 `... efficiency_range、cost_mek。` | 告诉模型可以声明哪些属性 |
+| `presentation.py:34` | `_COST_PROPERTY_ID = "cost_mek"` | 成本投影的筛选项 |
+
+**失效方式不是报错，是静默。** 任何一处改名，另外两处依然工作：成本表变成每域"未提供"，
+rubric 依然被注册，提示词依然允许旧 id。界面上表现为"这一轮没有域提成本"，而没有任何断言失败。
+这和 C-25 修掉的那类缺陷同源——把同一事实的字符串副本分散在多个模块，靠人工同步维持一致。
+
+### 约束
+
+`engineering_knowledge.py` 只依赖 stdlib 与 `pydantic`，不 import 任何 `concept_platform`
+模块。因此任何模块都可以安全 import 它，不会形成环：`presentation → engineering_knowledge`
+是单向的。这一点决定了下面的方案取舍。
+
+### 三个候选
+
+**方案 A：常量放 `engineering_knowledge`，其余引用（推荐）**
+
+```python
+# engineering_knowledge.py 顶部
+PROPERTY_COST_MEK = "cost_mek"
+#: Property ids a domain agent may declare. Narrower than PROPERTY_RUBRICS on purpose:
+#: investment / cop / durability are platform-level findings, not domain deliverables.
+DOMAIN_SUBMITTABLE_PROPERTY_IDS: tuple[str, ...] = (
+    "mass",
+    "package_space",
+    "efficiency_range",
+    PROPERTY_COST_MEK,
+)
+
+PROPERTY_RUBRICS: Mapping[str, PropertyRubric] = {
+    ...
+    PROPERTY_COST_MEK: PropertyRubric(property_id=PROPERTY_COST_MEK, ...),
+}
+```
+
+```python
+# layer_agents.py
+from concept_platform.engineering_knowledge import DOMAIN_SUBMITTABLE_PROPERTY_IDS
+
++ "property_impacts.property_id 只能使用 "
++ "、".join(DOMAIN_SUBMITTABLE_PROPERTY_IDS)
++ "。"
+
+# presentation.py
+from concept_platform.engineering_knowledge import PROPERTY_COST_MEK
+_COST_PROPERTY_ID = PROPERTY_COST_MEK
+```
+
+理由：rubric 表已经是事实权威，`DOMAIN_SUBMITTABLE_PROPERTY_IDS` 只是把"允许提交的**子集**"
+写在权威旁边。提示词白名单从常量派生后，新增属性只改一处。
+
+**方案 B：新建 `property_ids.py` 只放常量**
+
+零语义绑定、零依赖，但也意味着"哪些 id 有 rubric"与"哪些 id 允许提交"分居两个文件，改名时仍需
+同时改两处。它解决的是重复字符串，不解决**两套事实分家**。除非将来 property id 被多个独立包
+共用，否则不如 A。
+
+**方案 C：只加一条测试，不改代码**
+
+```python
+def test_every_submittable_property_id_has_a_rubric() -> None:
+    assert set(DOMAIN_SUBMITTABLE_PROPERTY_IDS) <= set(PROPERTY_RUBRICS)
+```
+
+成本最低，能防住"提示词允许了一个没有 rubric 的 id"，但防不住"投影常量与 rubric 键不一致"
+（投影常量在 `presentation`，测试无法从提示词侧推出它）。可作为 A 的补充，不能替代 A。
+
+### 推荐落地顺序
+
+1. `engineering_knowledge.py` 加 `PROPERTY_COST_MEK` 与 `DOMAIN_SUBMITTABLE_PROPERTY_IDS`；
+   `PROPERTY_RUBRICS` 的键改用常量。
+2. `layer_agents.py` 与 `domains/prompts.py` 的白名单改为 `"、".join(...)`；
+   `presentation.py` 引用常量。
+3. 加方案 C 的两条测试（子集关系 + 投影常量等于 rubric 键）。
+4. 可选强化：`run_tool` 在解析 proposal 后校验 `property_id ∈ DOMAIN_SUBMITTABLE_PROPERTY_IDS`，
+   把提示词约束变成后端约束。这一步会新增一条拒绝路径，需要同步 `docs/agent-knowledge/` 的说明，
+   建议单独一笔提交。
+
+影响面：4 个文件、约 20 行、无行为变更（提示词文本内容等价）。风险点是 `PROPERTY_RUBRICS`
+的键从字面量变成变量后，若有测试按字符串字面量断言字典键，需要一起改——`grep "cost_mek"` 可见
+范围可控。
+
 ## Correction log carried into code
 
 | ID | Correction |
@@ -192,6 +292,9 @@ until then only the legacy node is contract-complete.
 | C-20 | A relay is not a handover: `upstream:`-prefixed claims are not re-citable, so a value cannot be laundered through an intermediate domain |
 | C-21 | Regeneration reuses `coverage["layer_handoff_ledger"]`; without it round 2 rejects every legitimate upstream reference as fabricated |
 | C-22 | A blocked domain hands over `status=blocked` with no claims, so the "depend on a blocked upstream ⇒ blocked/unknown" rule is enforceable |
+| C-23 | The cost increment is an optional typed amount on `PropertyImpact` (`delta_value` / `delta_unit` / `delta_basis`). The projection normalises basis spellings, sums only per-vehicle amounts that share one non-empty unit, sums a domain's own same-basis parts and flags a mixed set, and reports an absent or unpriced domain as a gap, never as zero — an incomplete total must not read as a complete one at the approval gate |
+| C-24 | The subgraph reports facts, not only statuses: `domain_assessments` → `DomainLayerResult.assessments`. The population of the cost table is every domain that ran (`domain_status`), so the deterministic body assembly shows up as a gap instead of vanishing from the table |
+| C-25 | Cost is summed in one currency. `RMB` / `元` / `¥` / `人民币` normalise to `CNY`; any other code is displayed and excluded from the total rather than added without a rate. A blocked or failed domain is labelled "not run", which is different from "no record submitted" |
 
 ## Tests
 
@@ -207,6 +310,10 @@ affinity, local-rule isolation, and the loud failure on a missing pack.
 `tests/test_mvp_layer.py` covers full-domain dispatch without a router, cross-cutting knowledge
 reaching the cockpit prompt, a missing envelope blocking the whole chain, the platform-node rollup
 shape, and fail-closed behaviour on incomplete state.
+
+`tests/test_cost_view.py` covers the priced / submitted-but-unpriced / absent trio, refusal to sum
+across bases and currencies, rejection of string and boolean amounts, the trace fallback, the
+summary and terminal projection, and that `extra="forbid"` still rejects a misspelled cost field.
 
 `tests/test_layer_handoff.py` covers the derived dependency map against the car-domain chain, wave
 ordering, projection of an uncalled upstream, duplicate-call collapsing, the prose-free handoff

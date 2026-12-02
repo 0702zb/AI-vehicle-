@@ -1,16 +1,19 @@
-"""The five-domain subgraph. In 0.2 this is the only place LangGraph is used.
+"""The five-domain subgraph: the only place LangGraph is used for agent fan-out.
 
 Platform-level sequencing (brief freeze, candidate generation, engineering requests,
-reality check, expert approval, paper issuance) stays deterministic code. What the
-graph is genuinely good at is the part with real fan-out: independent domains that
-share upstream results.
+reality check, expert approval, paper issuance) stays deterministic code in the
+platform graph. What the graph is genuinely good at is the part with real fan-out:
+independent domains that share upstream results. The platform graph
+(``concept_platform/graph.py``) and the multi-concept orchestration chain
+(``concept_platform/concept_orchestrator.py``) build their own ``StateGraph``; this
+one is the only fan-out inside a node.
 """
 
 from __future__ import annotations
 
 import hashlib
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from langgraph.graph import END, START, StateGraph
@@ -215,6 +218,9 @@ class DomainLayerResult:
     artifact_refs: Mapping[str, tuple[str, ...]]
     coverage: Mapping[str, bool]
     overall_status: NodeStatus
+    #: Comparable facts per domain (property impacts, effective status). Defaulted so
+    #: callers that only need routing keep working.
+    assessments: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
 
     @property
     def failed_domains(self) -> tuple[str, ...]:
@@ -234,6 +240,7 @@ class DomainLayerResult:
                 name: NodeStatus(status).value for name, status in self.statuses.items()
             },
             "domain_output_refs": {name: list(refs) for name, refs in self.artifact_refs.items()},
+            "assessments": {name: dict(value) for name, value in self.assessments.items()},
             "coverage": dict(self.coverage),
             "overall_status": self.overall_status.value,
         }
@@ -246,6 +253,11 @@ def aggregate_domain_results(state: Mapping[str, Any]) -> DomainLayerResult:
         name: NodeStatus(status) for name, status in (state.get("domain_status") or {}).items()
     }
     refs = {name: tuple(value) for name, value in (state.get("domain_output_refs") or {}).items()}
+    assessments = {
+        str(name): dict(value)
+        for name, value in (state.get("domain_assessments") or {}).items()
+        if isinstance(value, Mapping)
+    }
     coverage = dict(state.get("coverage") or {})
     present = set(statuses.values())
     overall = next((status for status in _SEVERITY if status in present), NodeStatus.UNKNOWN)
@@ -254,4 +266,5 @@ def aggregate_domain_results(state: Mapping[str, Any]) -> DomainLayerResult:
         artifact_refs=refs,
         coverage=coverage,
         overall_status=overall,
+        assessments=assessments,
     )

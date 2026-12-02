@@ -250,6 +250,43 @@ function renderAnalysis(analysis) {
     html += '<div class="rule-reason">（无规则判定输出）</div>';
   }
 
+  const cost = analysis.cost || {};
+  const costRows = cost.domains || [];
+  if (costRows.length) {
+    html += '<div style="color:var(--accent);font-weight:600;margin:10px 0 4px">Cost · 分域成本影响</div>';
+    costRows.forEach((row) => {
+      const suffixes = { per_vehicle: '/车', one_off: '/一次性', annual: '/年' };
+      let label;
+      if (!row.submitted) {
+        // A domain that never ran did not omit a figure; it could not produce one.
+        label = row.domain_status === 'blocked' ? '未提供（依赖阻塞）'
+          : row.domain_status === 'fail' ? '未提供（执行失败）' : '未提供';
+      } else if (!row.priced) {
+        label = '未量化';
+      } else {
+        label = `${row.delta_value > 0 ? '+' : ''}${row.delta_value} ` +
+          `${row.delta_unit || ''}${suffixes[row.delta_basis] || ''}`;
+      }
+      const mixed = row.mixed ? '，多项不同口径' : '';
+      // Only CNY per-vehicle amounts enter the total; say so on the row that does not.
+      const excluded = row.priced && row.delta_unit !== 'CNY'
+        ? (row.delta_unit ? '，非 CNY，未计入合计' : '，未标单位，未计入合计') : '';
+      const evidence = row.submitted && row.evidence_class
+        ? `（${escHtml(row.evidence_class)}${mixed}${excluded}）` : '';
+      html += `<div class="rule-reason">- ${escHtml(row.domain)}：${escHtml(label)}${evidence}</div>`;
+      if ((row.source_ids || []).length) {
+        html += `<div class="rule-reason" style="padding-left:10px">证据：${row.source_ids.map(escHtml).join(', ')}</div>`;
+      }
+    });
+    // A total of 0 must never stand in for "no per-vehicle amount reported".
+    if (cost.partial_total_basis) {
+      const gaps = (cost.missing_domains || []).concat(cost.unpriced_domains || []);
+      const note = gaps.length ? `（部分，缺 ${gaps.join('、')}）` : '';
+      html += `<div class="rule-reason" style="margin-top:4px">合计 ${cost.partial_total} ` +
+        `${escHtml(cost.partial_total_unit || '')}/车${note}</div>`;
+    }
+  }
+
   return html + '</div>';
 }
 

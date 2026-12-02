@@ -42,7 +42,19 @@ class Findings(BaseModel):
 
 
 class PropertyImpact(Findings):
+    """A downstream handoff record; cost increments carry an optional typed amount.
+
+    ``delta_value`` is optional on purpose. A domain with no cost basis must be
+    able to say so instead of guessing, and the approval projection needs to tell
+    "unknown" apart from a reported zero. ``delta_basis`` separates per-vehicle
+    cost from one-off investment, because those two must never be summed.
+    """
+
     property_id: str = Field(min_length=1)
+    delta_value: float | None = None
+    delta_unit: str | None = None
+    delta_basis: str | None = None
+    reuse_declaration: str | None = None
 
 
 class LayerClaim(BaseModel):

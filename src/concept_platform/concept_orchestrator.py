@@ -20,6 +20,7 @@ from typing import Annotated, Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send, interrupt
 
+from concept_platform.presentation import build_cost_view
 from concept_platform.state import NodeStatus, merge_mappings, merge_unique_ids
 
 ConceptAgent = Callable[[Mapping[str, Any]], Awaitable[Mapping[str, Any]]]
@@ -97,6 +98,9 @@ def _extract_analysis(coverage: Mapping[str, Any]) -> dict[str, Any]:
             if isinstance(item, Mapping)
         ],
     }
+    # Cost is projected, never computed here: the view only restates what each
+    # domain submitted, so a missing increment stays visible at the human gate.
+    analysis["cost"] = build_cost_view({"coverage": coverage})
     return analysis
 
 

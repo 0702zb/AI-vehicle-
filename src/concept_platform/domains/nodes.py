@@ -80,14 +80,24 @@ def _patch(
     domain: DomainId,
     status: NodeStatus,
     artifact_ref: str | None,
+    assessment: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The only shape a domain node may return."""
+    """The only shape a domain node may return.
 
-    return {
+    ``assessment`` carries the comparable facts (property impacts, status) that a
+    downstream consumer reads. A failed domain returns none: absence of facts is
+    reported through ``domain_status``, never by an empty fact list that would look
+    like "measured nothing".
+    """
+
+    patch: dict[str, Any] = {
         "domain_status": {domain.value: status},
         "domain_output_refs": {domain.value: [artifact_ref] if artifact_ref else []},
         "coverage": {domain.value: True},
     }
+    if assessment is not None:
+        patch["domain_assessments"] = {domain.value: dict(assessment)}
+    return patch
 
 
 async def _persist_failure(
@@ -230,7 +240,22 @@ def make_domain_node(
                     else None,
                 }
             )
-            return _patch(domain, status, artifact_ref)
+            assessment = (
+                {
+                    "domain": domain.value,
+                    "status": status.value,
+                    "reported_status": str(result.status),
+                    "summary": result.proposal.summary,
+                    "artifact_ref": artifact_ref,
+                    "property_impacts": [
+                        impact.model_dump(mode="json")
+                        for impact in result.proposal.property_impacts
+                    ],
+                }
+                if result.proposal is not None
+                else None
+            )
+            return _patch(domain, status, artifact_ref, assessment)
 
         except Exception as error:  # noqa: BLE001 - fail closed and keep the graph moving
             failure_ref = await _persist_failure(

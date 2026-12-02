@@ -13,6 +13,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from concept_platform.agents import AgentDefinition, AgentProposal
+from concept_platform.assessment_schemas import PropertyImpact
 from concept_platform.domains.dependencies import DomainId
 from concept_platform.domains.knowledge import RetrievalStatus
 from concept_platform.domains.prompts import (
@@ -56,10 +57,19 @@ class DomainTaskInput(BaseModel):
 
 
 class DomainProposal(AgentProposal):
-    """A domain agent's proposal: the shared envelope plus its own handoff payload."""
+    """A domain agent's proposal: envelope, delivery payload, and comparable facts.
+
+    ``handoff`` answers "did this domain deliver what it owes" and is a free-form
+    container. ``property_impacts`` answers "what did this domain say about a
+    quantity" and is the only part the cost projection and the Property Agent can
+    read. Without it the subgraph reports a status and a payload but no facts, and
+    a consumer cannot tell "no domain reported cost" from "the runtime has no
+    channel for cost" -- both look like an all-missing table.
+    """
 
     domain: DomainId
     handoff: dict[str, Any] = Field(default_factory=dict)
+    property_impacts: list[PropertyImpact] = Field(default_factory=list)
 
 
 def missing_handoff_fields(domain: DomainId, handoff: Mapping[str, Any]) -> tuple[str, ...]:
