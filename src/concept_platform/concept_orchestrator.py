@@ -48,9 +48,14 @@ def _extract_analysis(coverage: Mapping[str, Any]) -> dict[str, Any]:
     """Project each agent's actual output from state.coverage for display.
 
     Agents write into state (never return to the orchestrator). This function reads
-    those writes so the UI can show what layer / property / reality actually produced.
+    those writes so the UI can show what layer / conflict / property / reality produced.
     """
-    analysis: dict[str, Any] = {"layers": [], "property": {}, "reality": {}}
+    analysis: dict[str, Any] = {
+        "layers": [],
+        "conflict": {},
+        "property": {},
+        "reality": {},
+    }
 
     layer_trace = coverage.get("layer_agent_trace")
     if isinstance(layer_trace, Mapping):
@@ -64,6 +69,13 @@ def _extract_analysis(coverage: Mapping[str, Any]) -> dict[str, Any]:
                         "status": str(result.get("status") or ""),
                         "evidence_refs": [str(r) for r in (result.get("evidence_refs") or [])],
                     })
+
+    analysis["conflict"] = {
+        "decision": str(coverage.get("conflict_decision") or ""),
+        "round": int(coverage.get("conflict_round") or 0),
+        "summary": dict(coverage.get("conflict_summary") or {}),
+        "targets": [str(item) for item in (coverage.get("conflict_targets") or ())],
+    }
 
     prop_trace = coverage.get("property_agent_trace")
     if isinstance(prop_trace, Mapping):
@@ -137,19 +149,34 @@ def _new_record(concept_id: str, text: str) -> ConceptRecord:
         "node_status": {},
         "result_ids": [],
         "error": None,
-        "analysis": {"layers": [], "property": {}, "reality": {}},
+        "analysis": {"layers": [], "conflict": {}, "property": {}, "reality": {}},
     }
+
+
+def route_after_concept_conflict(state: ConceptChainState) -> str:
+    """Send a regenerable conflict back to the layer, otherwise advance or stop."""
+
+    status = state["node_status"].get("conflict_check")
+    decision = state["coverage"].get("conflict_decision")
+    if status in (NodeStatus.FAIL, NodeStatus.BLOCKED):
+        return "stop"
+    if decision == "REGENERATE":
+        return "regenerate"
+    return "next"
 
 
 def make_concept_subgraph(
     layer_agent: ConceptAgent,
     property_agent: ConceptAgent,
     reality_agent: ConceptAgent,
+    conflict_agent: ConceptAgent | None = None,
 ):
-    """Deterministic per-concept chain: layer -> property -> reality.
+    """Deterministic per-concept chain: layer -> conflict -> property -> reality.
 
     Stage order is fixed in the graph, not decided by any model. Failure short-circuits
-    to END so a bad concept cannot silently advance to the next stage.
+    to END so a bad concept cannot silently advance to the next stage. When a
+    conflict agent is supplied, a REGENERATE decision loops back to the layer with
+    the conflict feedback; the layer then reruns only the implicated domains.
     """
 
     def make_agent_node(node_id: str, agent: ConceptAgent):
@@ -175,11 +202,26 @@ def make_concept_subgraph(
     builder.add_node("property_agent", make_agent_node("property_agent", property_agent))
     builder.add_node("reality_check", make_agent_node("reality_check", reality_agent))
     builder.add_edge(START, "layer_agent")
-    builder.add_conditional_edges(
-        "layer_agent",
-        route_after("layer_agent"),
-        {"next": "property_agent", "stop": END},
-    )
+    if conflict_agent is None:
+        builder.add_conditional_edges(
+            "layer_agent",
+            route_after("layer_agent"),
+            {"next": "property_agent", "stop": END},
+        )
+    else:
+        builder.add_node(
+            "conflict_check", make_agent_node("conflict_check", conflict_agent)
+        )
+        builder.add_conditional_edges(
+            "layer_agent",
+            route_after("layer_agent"),
+            {"next": "conflict_check", "stop": END},
+        )
+        builder.add_conditional_edges(
+            "conflict_check",
+            route_after_concept_conflict,
+            {"regenerate": "layer_agent", "next": "property_agent", "stop": END},
+        )
     builder.add_conditional_edges(
         "property_agent",
         route_after("property_agent"),
@@ -194,6 +236,7 @@ def build_concept_orchestrator(
     layer_agent: ConceptAgent,
     property_agent: ConceptAgent,
     reality_agent: ConceptAgent,
+    conflict_agent: ConceptAgent | None = None,
     checkpointer: Any = None,
 ):
     """Build the orchestrator graph.
@@ -202,7 +245,9 @@ def build_concept_orchestrator(
     ``state["concepts"]``-style input handled by ``initial_state`` below.
     """
 
-    chain = make_concept_subgraph(layer_agent, property_agent, reality_agent)
+    chain = make_concept_subgraph(
+        layer_agent, property_agent, reality_agent, conflict_agent
+    )
 
     async def intake(state: ConceptState) -> dict[str, Any]:
         concepts: Sequence[str] = state["concepts"]

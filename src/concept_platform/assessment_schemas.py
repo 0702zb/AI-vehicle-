@@ -23,6 +23,8 @@ def _coerce_tuple(value: Any) -> Any:
 
     if isinstance(value, str):
         return (value,) if value.strip() else ()
+    if isinstance(value, Mapping):
+        return (value,)
     if isinstance(value, (list, tuple)):
         return tuple(value)
     return value

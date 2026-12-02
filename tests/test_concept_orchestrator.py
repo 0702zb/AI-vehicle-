@@ -91,6 +91,44 @@ def test_human_selection_gate() -> None:
     assert result["concept_portfolio"]["concept-1"]["status"] == ConceptStatus.REJECTED
 
 
+def test_conflict_regeneration_reruns_layer_before_property() -> None:
+    layer_calls: list[str] = []
+    property_calls: list[str] = []
+    conflict_calls: list[str] = []
+    conflicts = 0
+
+    async def layer(state):
+        layer_calls.append(state["concept_id"])
+        return {"status": NodeStatus.SUPPORTED, "result_ids": []}
+
+    async def conflict(state):
+        nonlocal conflicts
+        conflicts += 1
+        conflict_calls.append(state["concept_id"])
+        decision = "REGENERATE" if conflicts == 1 else "PASS"
+        return {
+            "status": NodeStatus.SUPPORTED,
+            "result_ids": [],
+            "coverage": {"conflict_decision": decision},
+        }
+
+    graph = build_concept_orchestrator(
+        layer_agent=layer,
+        property_agent=_agent(NodeStatus.SUPPORTED, property_calls, "property"),
+        reality_agent=_agent(NodeStatus.SUPPORTED, [], "reality"),
+        conflict_agent=conflict,
+    )
+
+    result = asyncio.run(graph.ainvoke(_state(["concept-1"])))
+
+    assert len(layer_calls) == 2
+    assert len(property_calls) == 1
+    assert len(conflict_calls) == 2
+    record = result["concept_portfolio"]["concept-1"]
+    assert record["status"] == ConceptStatus.COMPLETE
+    assert record["node_status"]["conflict_check"] is NodeStatus.SUPPORTED
+
+
 def test_checkpoint_recovery_skips_completed_concepts() -> None:
     calls: list[str] = []
     saver = InMemorySaver()

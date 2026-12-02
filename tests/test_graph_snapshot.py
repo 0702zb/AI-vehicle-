@@ -93,7 +93,7 @@ def test_front_stage_and_review_routes_are_pure_state_decisions() -> None:
 
     assert route_after_conflict_check(state) == "property_agent"
     state["coverage"]["conflict_decision"] = "REGENERATE"
-    assert route_after_conflict_check(state) == "orchestrator"
+    assert route_after_conflict_check(state) == "layer_agent"
     state["coverage"]["conflict_decision"] = "OPEN_CONFLICT"
     assert route_after_conflict_check(state) == "user_review"
 

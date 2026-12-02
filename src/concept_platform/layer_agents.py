@@ -1,21 +1,27 @@
-"""Layer agent with domain tool agents (Body/Chassis/Drive/Energy/EE/Thermal/Interior).
+"""Layer agent with the eight standard domain tool agents.
 
-The concept is sent to the layer agent once. The layer agent is an LLM that
-emits tool calls; each tool is a domain agent sharing a common rule set plus
-domain-specific refinement. Only Body and Chassis are implemented here; the
-other domains are registered as reserved tool names.
+The Layer Router is called once per initial run. Selected domain agents run
+concurrently and return a LayerAssessment with structured claims. The conflict
+checker may send only the implicated domains back for a targeted revision; the
+router is not called again.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Callable
+import ssl
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
+
+try:
+    import truststore
+except ImportError:  # pragma: no cover - optional enterprise certificate support
+    truststore = None
 
 from concept_platform.agents import (
     AgentDefinition,
@@ -57,7 +63,11 @@ SHARED_RULES = (
     "不得引用、比较或推断其它领域，也不得引用、假设或索取其它子 Agent 的输出。"
 )
 
-RESERVED_TOOLS: tuple[str, ...] = ()
+REVISION_RULE = (
+    "定向再生时 task_input.conflict_feedback 非空：逐条回应列出的冲突，"
+    "修改相关 claim 的 value 或说明不能修改的理由；subject 必须保持不变，"
+    "并参考 task_input.previous_claims 重新输出完整 JSON，不得只输出差异。"
+)
 
 # Higher value means a worse outcome. Used only to reduce tool results to one node status.
 _STATUS_SEVERITY = {
@@ -130,6 +140,9 @@ class ToolAgentInput(AgentInput):
     concept: str
     focus: str = ""
     rag_context: list[dict[str, Any]] = Field(default_factory=list)
+    conflict_feedback: list[dict[str, Any]] = Field(default_factory=list)
+    previous_claims: list[dict[str, Any]] = Field(default_factory=list)
+    revision_round: int = 0
 
 
 ToolAgentProposal = LayerAssessment
@@ -152,6 +165,99 @@ TOOL_DEFINITIONS: dict[str, ToolDefinition] = {
     "thermal": ToolDefinition("thermal", "tool_thermal", "热管理与冷却回路设计工具"),
     "adas": ToolDefinition("adas", "tool_adas", "智驾功能、传感器与冗余设计工具"),
 }
+
+
+def _previous_trace(state: RunState) -> Mapping[str, Any]:
+    trace = state["coverage"].get("layer_agent_trace")
+    return trace if isinstance(trace, Mapping) else {}
+
+
+def _previous_tool_results(state: RunState) -> dict[str, dict[str, Any]]:
+    results = _previous_trace(state).get("tool_results")
+    if not isinstance(results, Mapping):
+        return {}
+    return {
+        str(domain): dict(result)
+        for domain, result in results.items()
+        if isinstance(result, Mapping)
+    }
+
+
+def _previous_assessments(state: RunState) -> dict[str, Any]:
+    raw = state["coverage"].get("layer_agent_assessments")
+    if isinstance(raw, Mapping):
+        return {
+            str(domain): dict(assessment)
+            for domain, assessment in raw.items()
+            if isinstance(assessment, Mapping)
+        }
+    return {
+        domain: dict(result["assessment"])
+        for domain, result in _previous_tool_results(state).items()
+        if isinstance(result.get("assessment"), Mapping)
+    }
+
+
+def _previous_calls(state: RunState) -> dict[str, ToolCall]:
+    calls = _previous_trace(state).get("tool_calls")
+    parsed: dict[str, ToolCall] = {}
+    if not isinstance(calls, (list, tuple)):
+        return parsed
+    for raw in calls:
+        if not isinstance(raw, Mapping):
+            continue
+        try:
+            call = ToolCall.model_validate(raw)
+        except Exception:
+            continue
+        parsed[call.tool_name] = call
+    return parsed
+
+
+def _regeneration_targets(state: RunState) -> tuple[str, ...]:
+    raw = state["coverage"].get("conflict_targets")
+    if not isinstance(raw, (list, tuple)):
+        return ()
+    targets: list[str] = []
+    for item in raw:
+        domain = str(item)
+        if domain in TOOL_DEFINITIONS and domain not in targets:
+            targets.append(domain)
+    return tuple(targets)
+
+
+def _feedback_for(state: RunState, domain: str) -> list[dict[str, Any]]:
+    feedback = state["coverage"].get("conflict_feedback")
+    if not isinstance(feedback, Mapping):
+        return []
+    items = feedback.get(domain)
+    if not isinstance(items, (list, tuple)):
+        return []
+    return [dict(item) for item in items if isinstance(item, Mapping)]
+
+
+def _focus_from_feedback(items: list[dict[str, Any]]) -> str:
+    subjects: list[str] = []
+    for item in items:
+        subject = str(item.get("subject") or item.get("rule_id") or "").strip()
+        if subject and subject not in subjects:
+            subjects.append(subject)
+    if subjects:
+        return "解决跨域冲突：" + "、".join(subjects[:5])
+    return "解决冲突检查报出的跨域不一致"
+
+
+def _claims_from_result(result: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+    if not isinstance(result, Mapping):
+        return []
+    assessment = result.get("assessment")
+    if not isinstance(assessment, Mapping):
+        return []
+    claims = assessment.get("claims")
+    if not isinstance(claims, (list, tuple)):
+        return []
+    return [dict(claim) for claim in claims if isinstance(claim, Mapping)]
+
 
 LAYER_ROUTER_SYSTEM_INSTRUCTION = (
     "你是 Layer Router。概念只输入一次。"
@@ -176,6 +282,8 @@ class HttpProviderAdapter(ProviderAdapter):
         base_url: str,
         model_id: str = DEFAULT_MODEL_ID,
         model_version: str = DEFAULT_MODEL_VERSION,
+        timeout_seconds: float = 60.0,
+        verify: bool | str | ssl.SSLContext | None = None,
     ) -> None:
         self.api_key = api_key.strip().strip('"').strip("'")
         url = base_url.strip().strip('"').strip("'").rstrip("/")
@@ -184,6 +292,13 @@ class HttpProviderAdapter(ProviderAdapter):
         self.base_url = url
         self.model_id = model_id.strip().strip('"').strip("'")
         self.model_version = model_version
+        self.timeout_seconds = timeout_seconds
+        if verify is not None:
+            self.verify = verify
+        elif truststore is not None:
+            self.verify = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        else:
+            self.verify = True
 
     async def complete(self, request: ProviderRequest) -> ProviderResponse:
         """Call an OpenAI-compatible /chat/completions endpoint for structured JSON."""
@@ -222,11 +337,20 @@ class HttpProviderAdapter(ProviderAdapter):
             "Content-Type": "application/json",
         }
 
-        async with httpx.AsyncClient(timeout=60.0) as client:
+        async with httpx.AsyncClient(
+            timeout=self.timeout_seconds, trust_env=False, verify=self.verify
+        ) as client:
             response = await client.post(self.base_url, headers=headers, json=body)
             if response.status_code == 400 and "response_format" in body:
                 body.pop("response_format")
                 response = await client.post(self.base_url, headers=headers, json=body)
+            if response.is_redirect:
+                location = response.headers.get("location", "")
+                host = httpx.URL(location).host if location else "unknown"
+                raise RuntimeError(
+                    f"LLM HTTP {response.status_code} redirect to {host}; "
+                    "the network gateway may block this endpoint."
+                )
             if response.is_error:
                 raise RuntimeError(
                     f"LLM HTTP {response.status_code}: {response.text}"
@@ -326,6 +450,8 @@ def create_layer_agent_node(
                     + render_domain_detail(name)
                     + "\n"
                     + SHARED_RULES
+                    + "\n"
+                    + REVISION_RULE
                     + "\nlayer_id 必须等于 Domain Pack 的 domain_id。"
                     + "property_impacts.property_id 只能使用 mass、package_space、"
                     + "efficiency_range、cost_mek。"
@@ -349,7 +475,13 @@ def create_layer_agent_node(
         )
 
     async def run_tool(
-        state: RunState, concept: str, call: ToolCall
+        state: RunState,
+        concept: str,
+        call: ToolCall,
+        *,
+        feedback: list[dict[str, Any]],
+        previous_claims: list[dict[str, Any]],
+        revision_round: int,
     ) -> tuple[dict[str, Any], dict[str, Any] | None, NodeStatus]:
         tool = TOOL_DEFINITIONS.get(call.tool_name)
         if tool is None:
@@ -375,7 +507,14 @@ def create_layer_agent_node(
         result = await executor.execute(
             agent_id=tool.agent_id,
             agent_version=LAYER_AGENT_VERSION,
-            task_input={"concept": concept, "focus": focus, "rag_context": rag_context},
+            task_input={
+                "concept": concept,
+                "focus": focus,
+                "rag_context": rag_context,
+                "conflict_feedback": feedback,
+                "previous_claims": previous_claims,
+                "revision_round": revision_round,
+            },
             context=build_task_context(
                 state, allowed_evidence={hit.evidence_id: hit.version for hit in hits}
             ),
@@ -402,51 +541,120 @@ def create_layer_agent_node(
         if not concept:
             return _blocked("layer_agent")
 
-        router = await run_router(state, concept)
-        if router.status is NodeStatus.BLOCKED or not isinstance(router.proposal, LayerRouterProposal):
-            return _blocked("layer_router")
+        regeneration_targets = _regeneration_targets(state)
+        revision_round = int(state["coverage"].get("conflict_round") or 0)
+        previous_results = _previous_tool_results(state)
+        previous_assessments = _previous_assessments(state)
+        previous_calls = _previous_calls(state)
+
+        router: AgentExecutionResult | None = None
+        if regeneration_targets:
+            calls = tuple(
+                previous_calls.get(domain)
+                or ToolCall(
+                    tool_name=domain,
+                    arguments={
+                        "focus": _focus_from_feedback(_feedback_for(state, domain))
+                    },
+                )
+                for domain in regeneration_targets
+            )
+            reasoning = str(
+                _previous_trace(state).get("reasoning") or "targeted regeneration"
+            )
+        else:
+            router = await run_router(state, concept)
+            if (
+                router.status is NodeStatus.BLOCKED
+                or not isinstance(router.proposal, LayerRouterProposal)
+            ):
+                return _blocked("layer_router")
+            calls = tuple(router.proposal.tool_calls)
+            reasoning = router.proposal.reasoning
+
+        if not calls:
+            return _blocked(
+                "layer_regeneration" if regeneration_targets else "layer_router"
+            )
+
+        results = await asyncio.gather(
+            *(
+                run_tool(
+                    state,
+                    concept,
+                    call,
+                    feedback=(
+                        _feedback_for(state, call.tool_name)
+                        if regeneration_targets
+                        else []
+                    ),
+                    previous_claims=(
+                        _claims_from_result(previous_results.get(call.tool_name))
+                        if regeneration_targets
+                        else []
+                    ),
+                    revision_round=revision_round if regeneration_targets else 0,
+                )
+                for call in calls
+            )
+        )
 
         tool_calls: list[dict[str, Any]] = []
         tool_results: dict[str, Any] = {}
         statuses: list[NodeStatus] = []
-        calls = tuple(router.proposal.tool_calls)
-        regeneration_targets = state["coverage"].get("conflict_targets")
-        if isinstance(regeneration_targets, (list, tuple)) and regeneration_targets:
-            narrowed = tuple(
-                call for call in calls if call.tool_name in set(regeneration_targets)
-            )
-            calls = narrowed or calls
-        results = await asyncio.gather(*(run_tool(state, concept, call) for call in calls))
         for call, (call_trace, result_trace, call_status) in zip(calls, results):
             tool_calls.append(call_trace)
             statuses.append(call_status)
             if result_trace is not None:
                 tool_results[call.tool_name] = result_trace
 
-        status = max(statuses, key=_STATUS_SEVERITY.__getitem__) if statuses else NodeStatus.BLOCKED
+        new_assessments = {
+            name: result["assessment"]
+            for name, result in tool_results.items()
+            if "assessment" in result
+        }
+        if regeneration_targets:
+            merged_results = dict(previous_results)
+            merged_assessments = dict(previous_assessments)
+            for domain in regeneration_targets:
+                merged_results.pop(domain, None)
+                merged_assessments.pop(domain, None)
+            merged_results.update(tool_results)
+            merged_assessments.update(new_assessments)
+        else:
+            merged_results = dict(tool_results)
+            merged_assessments = dict(new_assessments)
+
+        status = (
+            max(statuses, key=_STATUS_SEVERITY.__getitem__)
+            if statuses
+            else NodeStatus.BLOCKED
+        )
+        coverage: dict[str, Any] = {
+            "layer_agent_trace": {
+                "reasoning": reasoning,
+                "tool_calls": tool_calls,
+                "tool_results": merged_results,
+                "regeneration_targets": list(regeneration_targets),
+                "revision_round": revision_round,
+            },
+            "layer_agent_tool_calls": tool_calls,
+            "layer_agent_assessments": merged_assessments,
+            "conflict_regeneration_requested": False,
+            "conflict_targets": (),
+        }
+        if router is not None and isinstance(router.proposal, LayerRouterProposal):
+            coverage["layer_agent_router_output"] = {
+                "status": router.proposal.status.value,
+                "summary": router.proposal.summary,
+                "reasoning": router.proposal.reasoning,
+                "tool_calls": [
+                    call.model_dump(mode="json") for call in router.proposal.tool_calls
+                ],
+            }
         return {
             "node_status": {"layer_agent": status},
-            "coverage": {
-                "layer_agent_trace": {
-                    "reasoning": router.proposal.reasoning,
-                    "tool_calls": tool_calls,
-                    "tool_results": tool_results,
-                },
-                "layer_agent_router_output": {
-                    "status": router.proposal.status.value,
-                    "summary": router.proposal.summary,
-                    "reasoning": router.proposal.reasoning,
-                    "tool_calls": [
-                        call.model_dump(mode="json") for call in router.proposal.tool_calls
-                    ],
-                },
-                "layer_agent_tool_calls": tool_calls,
-                "layer_agent_assessments": {
-                    name: result["assessment"]
-                    for name, result in tool_results.items()
-                    if "assessment" in result
-                },
-            },
+            "coverage": coverage,
         }
 
     return layer_agent_node

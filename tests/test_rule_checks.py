@@ -95,7 +95,13 @@ async def test_conflict_check_node_writes_detailed_report(tmp_path) -> None:
     coverage = patch["coverage"]
     assert coverage["conflict_decision"] == "REGENERATE"
     assert coverage["conflict_round"] == 1
-    assert "chassis" in coverage["conflict_targets"]
+    assert coverage["conflict_regeneration_requested"] is True
+    assert coverage["conflict_targets"] == ("body", "chassis")
+    feedback = coverage["conflict_feedback"]
+    assert set(feedback) == {"body", "chassis"}
+    assert any(
+        item["rule_id"] == "RULE-PKG-114" for item in feedback["chassis"]
+    )
     report = await store.get_json(coverage["conflict_report_ref"])
     assert report["artifact_kind"] == "conflict_report"
     assert len(report["report"]["evaluations"]) == 67

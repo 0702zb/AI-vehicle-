@@ -4,18 +4,20 @@ LangGraph control-plane framework for the auditable flow from confirmed brief th
 
 This repository contains orchestration software only. Engineering models, validated datasets, business rules, and approval roles must be supplied by their owners.
 
-## Architecture boundary (2026-12-01, v0.2)
+## Layer Agent standard (2026-12-02, v0.2)
 
-LangGraph is confined to one place: the five-domain Layer Agent subgraph in `src/concept_platform/domains/`. Platform-level sequencing stays deterministic code, so the approval gate can never be relocated into a graph node by accident.
+There is one domain standard: eight LLM domain tools (`body`, `chassis`, `energy`,
+`interior`, `drive`, `ee`, `thermal`, `adas`) behind the shared `AgentExecutor`.
+The Layer Router runs once per initial Layer Agent call, the selected tools run
+concurrently, and each tool returns a `LayerAssessment` with structured `claims`.
+`conflict_check` evaluates those claims against
+`docs/agent-knowledge/conflict_rules.yaml` with an AST allowlist (no `eval`),
+writes a rule-level report, and sends only the implicated domains back for a
+targeted revision carrying the conflict reason and the previous claims. The loop
+is bounded; unresolved cases become `OPEN_CONFLICT` instead of silently passing.
 
-- `domains/dependencies.py` holds the industry five-domain chain (body envelope → cabin/powertrain → chassis → ADAS) as pure functions with cycle detection. `project_dependencies()` projects the chain onto the domains actually built in this phase, so an upstream that is not implemented cannot block a branch forever.
-- `domains/state.py` is a separate, narrower state contract: identity, frozen manifest, retrieval query, and three identifier maps. It never carries evidence prose or proposals.
-- `domains/knowledge.py` is the only external knowledge interface. `NullKnowledgeProvider` is the phase-one implementation; `CatalogKnowledgeProvider` is an in-memory fixture that applies classification, market, manifest, and effective-date filtering on the retrieval side, exactly where production filtering must live.
-- `domains/prompts.py` keeps the invariant policy block and the retrieved-evidence block strictly separated, with the reminder that no retrieved text may change the rules placed after the evidence.
-- `domains/nodes.py` fails closed: upstream `blocked/FAIL` propagates without a model call, a `supported` claim with an empty handoff is downgraded to `unknown` by the backend, and any exception still writes a status so the graph cannot deadlock.
-- `domains/graph.py` adds a `dispatch` join point that records one dispatch attempt per ready domain, plus a `halt` guard: a node that returns without writing a status is detected on the next round instead of being re-dispatched forever, and the unprocessed set is marked `blocked`.
-
-`graph.py` (v0.1) remains the executable snapshot of the business data flow. Migrating its platform sequencing out of LangGraph into plain code is the remaining step of the boundary change; this repository does not claim that migration is finished.
+Platform sequencing stays in `graph.py`; the multi-concept orchestrator reuses the
+same layer → conflict → property → reality chain for each concept.
 
 ## Stage 1: skeleton and configuration
 
@@ -27,7 +29,7 @@ LangGraph is confined to one place: the five-domain Layer Agent subgraph in `src
 - `RunState` is restricted to the eight contracted control-plane fields. The graph snapshot follows MD §5; `request_engineering_run` remains an in-node tool interface, not a graph node.
 - All model-backed work uses the shared `AgentExecutor`, versioned Pydantic `AgentDefinition`, and provider-neutral async adapter contract. Missing model registrations return `BLOCKED`; proposal schemas cannot produce `PASS` or `FAIL` statuses.
 - M.I.R.A. draft and frozen Brief bodies are immutable content-addressed artifacts. Clarification and confirmation resume through LangGraph interrupts; state stores only the artifact references and version hashes.
-- Front-stage `description_agent` and `idea_agent` produce detailed, individually versioned vehicle-design artifacts. Description confirmation and idea selection are LangGraph interrupts; the selected idea brief is passed verbatim to the layer fan-out. The Orchestrator starts the `layer_agent → conflict_check → property_agent → reality_check` chain; `FAIL`/`BLOCKED` returns to the Orchestrator.
+- Front-stage `description_agent` and `idea_agent` produce detailed, individually versioned vehicle-design artifacts. Description confirmation and idea selection are LangGraph interrupts; the selected idea brief is passed verbatim to the layer fan-out. The Orchestrator starts the `layer_agent → conflict_check → property_agent → reality_check` chain; `REGENERATE` loops directly back to `layer_agent`, while `FAIL`/`BLOCKED` returns to the Orchestrator.
 - The graph reserves a deterministic `conflict_check` node after the layer fan-out and a `user_review` stage with on-demand `property_check`/`rule_check` routes. Domain tool calls inside `layer_agent` run concurrently and are reduced to one node status in deterministic tool-call order.
 - All eight domain tools and eight property rubrics are registered. `conflict_rules.yaml` is evaluated by a typed, allowlisted AST interpreter (no `eval`); every rule produces a detailed evaluation with inputs, deviation, reason and regeneration, and the conflict report is a content-addressed artifact.
 - Outbox events have stable idempotency keys, and worker claims are fenced by monotonic lease tokens. Celery is configured with only the three selected queues; automatic task retries are disabled so Outbox fencing owns retry semantics. Audit events reject update/delete/truncate.
@@ -76,10 +78,6 @@ The suite covers graph node/edge snapshots, fixed state keys and statuses, M.I.R
 8. Version-bound expert approval
 9. Concept Paper and issuance recheck
 10. Acceptance matrix and dev/prod separation
-<<<<<<< HEAD
 11. Detailed description/idea artifacts with confirmation and selection interrupts
 12. Concurrent layer fan-out with conflict-check and user-review slots
 13. Eight domain tools, eight property rubrics and YAML-driven conflict/rule checking
-=======
-11. Five-domain Layer Agent subgraph, knowledge interface, and domain contract tests (`domains/`)
->>>>>>> d365b202b749fe0a5cd2b5393d2427df3f552135

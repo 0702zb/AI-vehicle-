@@ -8,7 +8,7 @@ This repository provides control-plane code. It does not own validated business 
 | --- | --- | --- | --- |
 | Workflow/runtime | `graph.py`, `state.py`, `config.py` | Approved node/edge changes and deployment settings | Graph snapshot, state contract, pure-router checks |
 | Agent integration | `agents.py`, `mira.py`, `innovator.py`, `documents.py` | Provider credentials/endpoints, prompt versions, AgentDefinitions, evidence access policy | Provider contract tests, schema/reference validation, no PASS/FAIL model status |
-| Domain layer | `domains/` | Approved five-domain scope, frozen body-envelope data, knowledge-base ACL and source catalog, per-domain handoff field approval | Dependency/cycle tests, deadlock-halt test, upstream failure propagation, evidence injection and reference rejection |
+| Domain layer | `layer_agents.py`, `rule_checks.py` | Approved eight-domain scope, Domain Packs, evidence access policy, claim keys and conflict-rule revisions | Concurrent fan-out, targeted regeneration, claims retention, rule-engine and prompt-contract tests |
 | Engineering integration | `engineering.py` | Registered model adapter, input/output schemas, applicability rule, solver and license versions | Adapter validation, version binding, no-model `BLOCKED`, integration test against approved model fixture |
 | Rules and evidence | `reality.py`, `artifacts.py` | Approved rule revisions, source references, market scope, permission tags, evidence manifest | ACL/date/snapshot tests, immutable artifact references, deterministic rule results |
 | Approval and issuance | `approvals.py`, `documents.py` | Authenticated expert identity source, approval permissions, document template/signature process | Version-bound decision, objection precedence, issuance recheck |
@@ -27,7 +27,7 @@ These are interface boundaries, not assigned people. The repository maintainers 
 ## Review rules
 
 - Changes to graph topology require an updated MD §5 snapshot assertion.
-- Changes to the five-domain dependency chain require a matching update to the handoff field table and the MVP projection test.
+- Adding or removing a domain tool requires a matching Domain Pack, conflict-rule vocabulary, property-impact mapping and prompt/test update. The eight-domain list is the single standard.
 - Adding a domain to the active set requires an approved handoff schema; a domain may not claim `supported` with an empty handoff payload.
 - Changes to approval-bound inputs require tests proving a new `thread_id` and no stale approval reuse.
 - Changes to queue semantics must preserve the single Outbox fencing-token retry owner and append-only audit records.

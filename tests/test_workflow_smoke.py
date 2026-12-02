@@ -320,7 +320,6 @@ async def test_full_front_to_conflict_flow_is_smooth(tmp_path) -> None:
         ProviderResponse(structured_output=domain_output(domain), model_version="mock-v1")
         for domain in DOMAINS
     )
-    layer_responses.append(ProviderResponse(structured_output=router_output(), model_version="mock-v1"))
     layer_responses.append(
         ProviderResponse(structured_output=domain_output("body", 2900), model_version="mock-v1")
     )
@@ -398,8 +397,11 @@ async def test_full_front_to_conflict_flow_is_smooth(tmp_path) -> None:
     assert final["coverage"]["conflict_decision"] == "PASS"
     assert final["coverage"]["conflict_regeneration_requested"] is False
     trace = final["coverage"]["layer_agent_trace"]
-    assert set(trace["tool_results"]) == {"body", "chassis"}
-    assert len(trace["tool_calls"]) == 2
+    assert set(trace["tool_results"]) == set(DOMAINS)
+    assert {item["tool_name"] for item in trace["tool_calls"]} == {"body", "chassis"}
+    assert set(trace["regeneration_targets"]) == {"body", "chassis"}
+    assert trace["revision_round"] == 1
+    assert set(final["coverage"]["layer_agent_assessments"]) == set(DOMAINS)
 
     report = await store.get_json(final["coverage"]["conflict_report_ref"])
     evaluations = report["report"]["evaluations"]

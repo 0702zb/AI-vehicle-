@@ -142,8 +142,12 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const pillClass = (text) => {
-  if (/通过|充分依据|有依据/.test(text)) return 'ok';
-  if (/信息不足|假设|有条件/.test(text)) return 'warn';
+  const value = String(text || '');
+  const upper = value.toUpperCase();
+  if (upper === 'PASS') return 'ok';
+  if (/通过|充分依据|有依据/.test(value)) return 'ok';
+  if (upper === 'OPEN_CONFLICT' || upper === 'CONDITIONAL' || upper === 'UNKNOWN') return 'warn';
+  if (/信息不足|假设|有条件/.test(value)) return 'warn';
   return 'err';
 };
 
@@ -222,6 +226,23 @@ function renderAnalysis(analysis) {
     html += '<div class="rule-reason">（无领域输出）</div>';
   }
 
+  const conflict = analysis.conflict || {};
+  html += '<div style="color:var(--accent);font-weight:600;margin:10px 0 4px">Conflict Check · 跨域一致性</div>';
+  if (conflict.decision) {
+    html += `<div>判定：<span class="pill ${pillClass(conflict.decision)}">${escHtml(conflict.decision)}</span>` +
+      ` · 第 ${escHtml(conflict.round ?? 0)} 轮</div>`;
+    const summary = conflict.summary || {};
+    if (Object.keys(summary).length) {
+      html += `<div class="rule-reason">${Object.entries(summary)
+        .map(([key, value]) => `${escHtml(key)}=${escHtml(value)}`).join(' · ')}</div>`;
+    }
+    if ((conflict.targets || []).length) {
+      html += `<div class="rule-reason">定向再生：${conflict.targets.map(escHtml).join(', ')}</div>`;
+    }
+  } else {
+    html += '<div class="rule-reason">（无冲突检查输出）</div>';
+  }
+
   const prop = analysis.property || {};
   html += '<div style="color:var(--accent);font-weight:600;margin:10px 0 4px">Property Agent · 属性评估</div>';
   if (prop.property_id || prop.aggregation_summary) {
@@ -269,15 +290,16 @@ function renderPortfolioTable(portfolio) {
       `<td><strong>${rec.concept_id}</strong></td>` +
       `<td title="${text.replace(/"/g, '&quot;')}">${short}</td>` +
       `<td>${statusPill(ns.layer_agent)}</td>` +
+      `<td>${statusPill(ns.conflict_check)}</td>` +
       `<td>${statusPill(ns.property_agent)}</td>` +
       `<td>${statusPill(ns.reality_check)}</td>` +
       `<td>${statusPill(rec.status)}</td>` +
       `<td><button class="tab" onclick="toggleDetail('${detailId}')">展开分析</button></td>` +
       '</tr>' +
-      `<tr id="${detailId}" hidden><td colspan="7">${renderAnalysis(rec.analysis)}</td></tr>`;
+      `<tr id="${detailId}" hidden><td colspan="8">${renderAnalysis(rec.analysis)}</td></tr>`;
   }).join('');
   $('orch-table').innerHTML =
-    '<thead><tr><th>Concept</th><th>描述</th><th>Layer Agent</th>' +
+    '<thead><tr><th>Concept</th><th>描述</th><th>Layer Agent</th><th>Conflict Check</th>' +
     '<th>Property Agent</th><th>Reality Check</th><th>总体状态</th><th>分析</th></tr></thead>' +
     `<tbody>${rows}</tbody>`;
 }

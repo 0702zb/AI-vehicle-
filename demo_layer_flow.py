@@ -46,6 +46,7 @@ USE_REAL_LLM = bool(
     DEDICATED_API_KEY
     and DEDICATED_BASE_URL
     and "REPLACE_WITH" not in DEDICATED_API_KEY
+    and "--mock" not in sys.argv
 )
 
 CONCEPT = (
@@ -318,30 +319,53 @@ def _write_demo_log(runs: list[tuple[str, dict[str, Any]]]) -> None:
                 _pretty(router),
             ]
         )
-        for domain, agent_id, label in (
-            ("body", "tool_body", "车身"),
-            ("chassis", "tool_chassis", "底盘"),
-        ):
+        labels = {
+            "body": "车身",
+            "chassis": "底盘",
+            "energy": "能源",
+            "interior": "座舱",
+            "drive": "电驱",
+            "ee": "电子电气",
+            "thermal": "热管理",
+            "adas": "智驾",
+        }
+        called = [
+            call["tool_name"]
+            for call in trace["tool_calls"]
+            if call.get("tool_name") in labels
+        ]
+        for index, domain in enumerate(called, start=1):
+            agent_id = f"tool_{domain}"
+            label = labels[domain]
             if agent_id not in outputs:
                 sections.extend(
                     [
-                        f"[4.{domain}] {label}子 Agent RAG 命中: 未调用",
-                        f"[5.{domain}] {label}子 Agent 输出 JSON",
-                        _pretty({"status": "not_called"}),
+                        f"[4.{index}] {label}子 Agent RAG 命中: 无输出",
+                        f"[5.{index}] {label}子 Agent 输出 JSON",
+                        _pretty({"status": "no_output"}),
                     ]
                 )
                 continue
             tool = _slim(
                 outputs[agent_id],
-                ("status", "domain", "summary", "evidence_refs", "directives"),
+                (
+                    "status",
+                    "domain",
+                    "summary",
+                    "evidence_refs",
+                    "directives",
+                    "claims",
+                    "property_impacts",
+                    "overall_assessment",
+                ),
             )
             if "evidence_refs" in tool:
                 tool["evidence_refs"] = [ref["evidence_id"] for ref in tool["evidence_refs"]]
             sections.extend(
                 [
-                    f"[4.{domain}] {label}子 Agent RAG 命中: "
+                    f"[4.{index}] {label}子 Agent RAG 命中: "
                     + (", ".join(rag_hits.get(domain, [])) or "无"),
-                    f"[5.{domain}] {label}子 Agent 输出 JSON",
+                    f"[5.{index}] {label}子 Agent 输出 JSON",
                     _pretty(tool),
                 ]
             )

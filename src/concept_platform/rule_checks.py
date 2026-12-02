@@ -19,12 +19,14 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 from concept_platform.artifacts import ArtifactStore
+from concept_platform.engineering_knowledge import DOMAIN_PACKS
 from concept_platform.state import NodeStatus, RunState
 
 DEFAULT_RULE_FILE = (
     Path(__file__).resolve().parents[2] / "docs" / "agent-knowledge" / "conflict_rules.yaml"
 )
 MAX_REGENERATION_ROUNDS = 3
+LAYER_DOMAINS = frozenset(DOMAIN_PACKS)
 PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
@@ -468,20 +470,24 @@ class ConflictRuleEngine:
         majors = [item for item in conflicts if item.severity == "MAJOR" and not item.tradeoff]
         unresolved_tradeoffs = [item for item in conflicts if item.tradeoff]
         regeneration_needed = bool(blockers or majors)
-        if regeneration_needed and round_index < MAX_REGENERATION_ROUNDS:
+        regeneration_domains = {
+            f"rerun:{domain}"
+            for item in (*blockers, *majors)
+            for domain in item.regeneration
+            if domain in LAYER_DOMAINS
+        }
+        if (
+            regeneration_needed
+            and regeneration_domains
+            and round_index < MAX_REGENERATION_ROUNDS
+        ):
             decision = "REGENERATE"
         elif regeneration_needed or unresolved_tradeoffs:
             decision = "OPEN_CONFLICT"
         else:
             decision = "PASS"
-        next_actions = sorted(
-            {
-                f"rerun:{domain}"
-                for item in (*blockers, *majors)
-                for domain in item.regeneration
-            }
-        )
-        all_domains = ("body", "interior", "chassis", "drive", "energy", "ee", "thermal", "adas")
+        next_actions = sorted(regeneration_domains)
+        all_domains = tuple(DOMAIN_PACKS)
         return RuleEngineOutcome(
             rule_version=str(self._data.get("version", "unknown")),
             evaluations=tuple(evaluations),
@@ -584,7 +590,34 @@ class RuleCheckService(_CheckServiceBase):
 
 def _regeneration_targets(outcome: RuleEngineOutcome) -> tuple[str, ...]:
     targets = {action.partition(":")[2] for action in outcome.next_actions}
-    return tuple(sorted(targets))
+    return tuple(sorted(domain for domain in targets if domain in LAYER_DOMAINS))
+
+
+def _conflict_feedback(
+    outcome: RuleEngineOutcome,
+) -> dict[str, list[dict[str, Any]]]:
+    feedback: dict[str, list[dict[str, Any]]] = {}
+    for conflict in outcome.conflicts:
+        if conflict.tradeoff:
+            continue
+        for domain, directive in conflict.regeneration.items():
+            if domain not in LAYER_DOMAINS:
+                continue
+            feedback.setdefault(domain, []).append(
+                {
+                    "conflict_id": conflict.conflict_id,
+                    "rule_id": conflict.rule_id,
+                    "severity": conflict.severity,
+                    "subject": conflict.subject,
+                    "required_relation": conflict.required_relation,
+                    "current_claims": conflict.claims,
+                    "deviation": conflict.deviation,
+                    "deviation_unit": conflict.deviation_unit,
+                    "why": conflict.why,
+                    "directive": directive,
+                }
+            )
+    return feedback
 
 
 def make_conflict_check_node(service: ConflictCheckService):
@@ -593,20 +626,31 @@ def make_conflict_check_node(service: ConflictCheckService):
         if result.outcome is None:
             return {
                 "node_status": {"conflict_check": result.status},
-                "coverage": {"conflict_error": result.reason},
+                "coverage": {
+                    "conflict_error": result.reason,
+                    "conflict_decision": "BLOCKED",
+                    "conflict_regeneration_requested": False,
+                    "conflict_targets": (),
+                    "conflict_feedback": {},
+                },
             }
         outcome = result.outcome
-        regeneration = outcome.decision == "REGENERATE"
+        targets = _regeneration_targets(outcome)
+        decision = outcome.decision
+        if decision == "REGENERATE" and not targets:
+            decision = "OPEN_CONFLICT"
+        regeneration = decision == "REGENERATE"
         round_index = int(state["coverage"].get("conflict_round") or 0)
         return {
             "node_status": {"conflict_check": result.status},
             "result_ids": [result.artifact_ref] if result.artifact_ref else [],
             "coverage": {
                 "conflict_report_ref": result.artifact_ref,
-                "conflict_decision": outcome.decision,
+                "conflict_decision": decision,
                 "conflict_round": round_index + 1 if regeneration else round_index,
                 "conflict_regeneration_requested": regeneration,
-                "conflict_targets": _regeneration_targets(outcome) if regeneration else (),
+                "conflict_targets": targets if regeneration else (),
+                "conflict_feedback": _conflict_feedback(outcome),
                 "conflict_summary": outcome.summary,
                 "conflict_next_actions": outcome.next_actions,
             },

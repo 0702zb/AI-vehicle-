@@ -30,7 +30,9 @@ class PropertyCheckService:
         property_nodes: Mapping[str, PropertyNode],
         property_ids: Sequence[str] | None = None,
     ) -> None:
-        selected = tuple(property_ids or PROPERTY_RUBRICS)
+        if not property_nodes:
+            raise ValueError("At least one property agent node is required.")
+        selected = tuple(property_ids or property_nodes)
         unknown = set(selected) - set(PROPERTY_RUBRICS)
         if unknown:
             raise ValueError("Unregistered property IDs: " + ", ".join(sorted(unknown)))

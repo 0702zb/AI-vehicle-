@@ -1,92 +1,77 @@
-# Domain layer: five domains, one LangGraph subgraph
+# Layer Agent: eight domain tools, one standard
 
-This note records the architecture boundary change of 2026-12-01 and what the code in
-`src/concept_platform/domains/` does and does not implement. It is the repository-side
-summary; the full Chinese working document (design rationale, platform citations, and the
-C-1…C-16 correction log) stays with the delivery package.
+This repository has exactly one domain standard: the eight tool agents in
+`src/concept_platform/layer_agents.py` plus the rule catalog in
+`docs/agent-knowledge/conflict_rules.yaml`.
 
-## Boundary
-
-| Layer | Implementation | Why |
-| --- | --- | --- |
-| Platform sequencing: brief freeze → candidates → engineering requests → reality check → expert approval → paper issuance | Deterministic code (`Orchestrator`) | An approval gate must not be a graph node that a model-controlled path can reach |
-| Domain-to-domain dependency and fan-out | LangGraph subgraph (`domains/graph.py`) | The only part with genuine DAG structure and parallel independent work |
-| Inside one domain agent | Plain function call through the shared `AgentExecutor` | One prompt, one structured output; a graph adds nothing |
-| Engineering computation, rule adjudication, human approval | Existing deterministic components | Unchanged by this layer |
-
-`graph.py` (v0.1) still holds the executable business-flow snapshot. Moving its platform
-sequencing into plain code is the open item of this boundary change; it is not claimed here.
-
-## Five domains mapped onto platform layers
-
-| Industry domain | Platform technical layer | Note |
-| --- | --- | --- |
-| Body | Body & Exterior | 1:1; envelope, hard points, crash interfaces, closures |
-| Cockpit | Cabin & UX | 1:1; occupant package, HMI, infotainment, comfort |
-| Powertrain | Propulsion + Energy & Charging | 2:1 merge; in an EV these are one VCU/BMS concern |
-| Chassis | Chassis | 1:1; suspension/steering/braking; by-wire is the ADAS precondition |
-| ADAS/AD | ADAS & AD | 1:1; sensors, ODD, compute, regulation |
-
-`E/E & Software` and `Thermal` are cross-domain foundations, not a sixth domain: every domain
-reports its compute/network delta to E/E, and thermal load rides on the powertrain and cabin
-handoffs.
-
-Dependency chain (`domains/dependencies.py`, per-node cycle detection, pure functions):
-
-```
-body → cockpit → powertrain → chassis → adas   (adas also needs cockpit HMI)
-```
-
-## MVP scope
-
-`MVP_DOMAINS = {cockpit, powertrain}` — cabin package and drive/energy, matching the phase-one
-agent list. `body` runs as a **deterministic envelope assembly node**: the envelope is frozen
-input plus model output, so no language model produces it. `chassis` and `adas` are not built
-(`EXTENSION_DOMAINS`); `project_dependencies()` drops them from the dependency projection so
-their absence cannot block a branch.
-
-## What the code guarantees
-
-- `ready_domains()` reads processed domains from `domain_status` keys, never from `coverage`: an
-  upstream that ends `blocked`, `unknown`, or `FAIL` still counts as processed, so downstream
-  branches are dispatched and mark themselves blocked. Reading `coverage` would strand them.
-- `make_dispatch_node()` records one dispatch attempt per ready domain. A node that returns
-  without writing a status leaves its domain ready, which the next round reports as a stall; the
-  `halt` node then marks it `blocked` instead of re-dispatching forever.
-- Upstream `blocked/FAIL` short-circuits downstream without a model call, and the reason chain is
-  persisted.
-- A model may propose `supported`; the backend downgrades it to `unknown` when a required handoff
-  field is empty. A model can never produce `PASS` or `FAIL`.
-- Evidence references are checked by the existing `AgentExecutor` against `EvidencePack.allowlist()`
-  and `model_versions`, so the platform and the subgraph share one reference check, not two.
-- Retrieval filtering (classification, market, frozen manifest, effective date) happens inside the
-  provider. With `NullKnowledgeProvider` the allowlist is empty, so any evidence citation fails
-  closed while engineering-result citations still work.
-
-## Correction log carried into code
-
-| ID | Correction |
+| Domain tool | Responsibility |
 | --- | --- |
-| C-1 | MVP is cockpit + powertrain; Body/Chassis are extension items |
-| C-2 | The envelope is frozen input, not an agent deliverable |
-| C-3 | The three mapping fields need explicit reducers, or parallel branches overwrite each other |
-| C-4 | Nodes fail closed and always write a status |
-| C-5 | `model_refs` are checked against engineering result IDs, not against the evidence pack |
-| C-6 | `powertrain` depends on `cockpit`; `chassis` depends on `body` |
-| C-7 | Retrieval uses the task description, not the concept version |
-| C-8 | Market comes from the brief, never hard-coded |
-| C-9 | Prompt tests read `pack.status`, not a stale field name |
-| C-10 | Enums are compared with `==`, because deserialized values may be plain strings |
-| C-11 | The Orchestrator/subgraph contract is explicit (identity, thread id, write-back shape) |
-| C-12 | Subgraph state carries project/concept identity and the model-version allowlist |
-| C-13 | Evidence items carry `manifest_version` and `market`; `retrieve()` takes `as_of` |
-| C-14 | One reference check (shared executor), not a second copy in the node |
-| C-15 | The dependency graph is projected onto the domains actually built |
-| C-16 | Deadlock detection is a dispatch budget, not an unreachable "never ready" test |
+| `body` | Body structure, closures, exterior and aerodynamics |
+| `chassis` | Suspension, steering, braking and vehicle dynamics |
+| `energy` | Battery, HV architecture, charging and energy management |
+| `interior` | Occupant package, HMI and cabin comfort |
+| `drive` | E-motor, transmission and traction performance |
+| `ee` | E/E architecture, network and software |
+| `thermal` | Cooling circuits and thermal management |
+| `adas` | Automated-driving functions, sensors and redundancy |
+
+`engineering_knowledge.DOMAIN_PACKS`, `domain_knowledge.DOMAIN_DETAILS`,
+`PROPERTY_RUBRICS`, the conflict rules, the prompt tests and the smoke test all use
+this same word list. No second domain taxonomy is maintained in parallel.
+
+## Workflow
+
+```
+orchestrator
+  -> layer_agent
+       Layer Router (once)
+       -> concurrent body/chassis/... tool calls
+       -> LayerAssessment(status, property_impacts, claims)
+  -> conflict_check
+       claims + conflict_rules.yaml -> PASS | REGENERATE | OPEN_CONFLICT
+  -> property_agent -> reality_check -> user_review -> expert_review -> paper
+```
+
+- `REGENERATE` returns directly to `layer_agent`. The Router is not called again;
+  only the domains named by `conflict_targets` run.
+- Each regenerated tool receives `conflict_feedback` (rule id, severity, subject,
+  required relation, current claim values, per-domain directive) and its
+  `previous_claims`. It must revise the disputed claim or state why it is kept.
+- `layer_agent` merges the new tool results into the previous round instead of
+  replacing them. Claims from domains that did not need regeneration stay
+  visible to the conflict checker and the Property Agent.
+- If a targeted domain fails, its stale assessment is removed, so the rule that
+  depended on it becomes `UNKNOWN` rather than silently passing on old data.
+- Rounds are bounded by `MAX_REGENERATION_ROUNDS = 3`; a still-failing rule set
+  becomes `OPEN_CONFLICT` and goes to human review.
+- `conflict_check` reports `UNKNOWN` inputs separately. `PASS` means no rule
+  violation was detected, not that every rule had complete evidence.
+
+## Contracts
+
+- A tool proposal is a `LayerAssessment`. `claims` are checkable statements with
+  `subject = <domain>.<snake_case_key>`, value, unit, baseline and evidence class.
+- The conflict engine is a typed AST interpreter with an allowlisted function set;
+  it never executes YAML text as Python.
+- Model proposals use `ProposalStatus` (`supported`, `assumption`, `unknown`,
+  `blocked`). `PASS`/`FAIL` belong to deterministic checks, not model output.
+- `conflict_check` writes: `conflict_report_ref`, `conflict_decision`,
+  `conflict_round`, `conflict_targets`, `conflict_feedback`, `conflict_summary`
+  and `conflict_next_actions`.
+
+## Entry points
+
+- `graph.py`: platform graph, including the front stage, the layer/conflict loop,
+  property/reality checks and the review gates.
+- `concept_orchestrator.py`: multi-concept fan-out; each concept runs the same
+  layer -> conflict -> property -> reality chain.
+- `web_demo.py`: local UI for the multi-concept orchestrator.
+- `demo_property_flow.py` / `studio_demo.py`: developer/user demo using the same
+  layer node and provider-neutral executor.
 
 ## Tests
 
-`tests/test_domain_layer.py` covers the dependency chain and cycle rejection, ready-set semantics,
-parallel merge, state contract strictness, null-provider behavior, retrieval filtering, hostile
-evidence placement, dependency-ordered execution, envelope-blocked propagation, model failure,
-out-of-pack citation rejection, handoff downgrade, MVP projection, and the dispatch-budget halt.
+`tests/test_workflow_smoke.py` covers the full description -> idea -> layer ->
+conflict -> property flow, including one targeted regeneration. `tests/test_rule_checks.py`
+covers the YAML engine, conflict reports and on-demand property/rule checks.
+`tests/test_layer_prompts.py` guards the prompt contract for all eight domains.

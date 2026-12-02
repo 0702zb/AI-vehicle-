@@ -63,22 +63,43 @@ def _build_orchestrator():
             return run
 
         layer, prop, reality = (agent("layer"), agent("property"), agent("reality"))
+        conflict = agent("conflict")
     else:
+        from concept_platform.artifacts import LocalArtifactStore
         from concept_platform.runtime_config import _layer_adapter, _property_adapter
         from concept_platform.layer_agents import create_layer_agent_node
         from concept_platform.property_agent import create_property_agent_node
         from concept_platform.demo_reality import build_demo_reality_check_node
+        from concept_platform.rule_checks import (
+            ConflictCheckService,
+            ConflictRuleEngine,
+            make_conflict_check_node,
+        )
 
         base = _default_state()
         layer_node = create_layer_agent_node(adapter=_layer_adapter())
         prop_node = create_property_agent_node(adapter=_property_adapter(), property_id="mass")
         reality_node = build_demo_reality_check_node()
+        conflict_node = make_conflict_check_node(
+            ConflictCheckService(
+                engine=ConflictRuleEngine.from_file(),
+                artifact_store=LocalArtifactStore(ROOT / "web_demo_artifacts"),
+            )
+        )
 
         layer = _wrap_studio_agent(
             layer_node, "layer_agent", base,
-            lambda state: {"selected_concept": state["text"], "errors": []},
+            lambda state: {
+                **dict(state.get("coverage") or {}),
+                "selected_concept": state["text"],
+                "errors": [],
+            },
         )
-        # Property reads the layer's output from state.coverage, not a return value.
+        # Conflict and property read prior stage output from state.coverage.
+        conflict = _wrap_studio_agent(
+            conflict_node, "conflict_check", base,
+            lambda state: dict(state.get("coverage") or {}),
+        )
         prop = _wrap_studio_agent(
             prop_node, "property_agent", base,
             lambda state: dict(state.get("coverage") or {}),
@@ -87,6 +108,7 @@ def _build_orchestrator():
 
     return build_concept_orchestrator(
         layer_agent=layer, property_agent=prop, reality_agent=reality,
+        conflict_agent=conflict,
         checkpointer=InMemorySaver(),
     )
 
@@ -137,9 +159,20 @@ class DemoHandler(BaseHTTPRequestHandler):
         elif path == "/api/orchestrator/info":
             self._send_json(200, {
                 "mock": USE_MOCK,
-                "node_order": ["layer_agent", "property_agent", "reality_check"],
+                "node_order": [
+                    "layer_agent",
+                    "conflict_check",
+                    "property_agent",
+                    "reality_check",
+                ],
                 "selection": "post_evaluation_human_gate",
-                "capabilities": ["Send fan-out", "reducer aggregation", "checkpoint", "interrupt"],
+                "capabilities": [
+                    "Send fan-out",
+                    "reducer aggregation",
+                    "targeted conflict regeneration",
+                    "checkpoint",
+                    "interrupt",
+                ],
             })
         else:
             self._send_json(404, {"error": "not found"})

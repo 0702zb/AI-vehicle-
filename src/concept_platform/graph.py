@@ -47,6 +47,7 @@ GRAPH_EDGES = (
     ("orchestrator", "layer_agent"),
     ("layer_agent", "conflict_check"),
     ("layer_agent", "orchestrator"),
+    ("conflict_check", "layer_agent"),
     ("conflict_check", "property_agent"),
     ("conflict_check", "orchestrator"),
     ("conflict_check", "user_review"),
@@ -65,11 +66,9 @@ GRAPH_EDGES = (
 
 
 def route_after_orchestration(state: RunState) -> str:
-    """Start the chain on first entry; bounded regeneration returns here."""
+    """Start the engineering chain once; failures return here to stop."""
 
     if "layer_agent" not in state["node_status"]:
-        return "layer_agent"
-    if state["coverage"].get("conflict_regeneration_requested"):
         return "layer_agent"
     return "stop"
 
@@ -91,8 +90,10 @@ def route_after_idea_agent(state: RunState) -> str:
 def route_after_conflict_check(state: RunState) -> str:
     status = state["node_status"].get("conflict_check")
     decision = state["coverage"].get("conflict_decision")
-    if status in (NodeStatus.FAIL, NodeStatus.BLOCKED) or decision == "REGENERATE":
+    if status in (NodeStatus.FAIL, NodeStatus.BLOCKED):
         return "orchestrator"
+    if decision == "REGENERATE":
+        return "layer_agent"
     if decision == "OPEN_CONFLICT":
         return "user_review"
     return "property_agent"
@@ -241,7 +242,7 @@ def build_graph(
         ("description_agent", route_after_description_agent, {"description_confirmation": "description_confirmation", "stop": END}),
         ("idea_agent", route_after_idea_agent, {"idea_selection": "idea_selection", "stop": END}),
         ("layer_agent", route_after_layer_agent, {"orchestrator": "orchestrator", "conflict_check": "conflict_check"}),
-        ("conflict_check", route_after_conflict_check, {"orchestrator": "orchestrator", "property_agent": "property_agent", "user_review": "user_review"}),
+        ("conflict_check", route_after_conflict_check, {"orchestrator": "orchestrator", "layer_agent": "layer_agent", "property_agent": "property_agent", "user_review": "user_review"}),
         ("property_agent", route_after_property_agent, {"orchestrator": "orchestrator", "reality_check": "reality_check"}),
         ("reality_check", route_after_reality_check, {"orchestrator": "orchestrator", "user_review": "user_review", "stop": END}),
         ("user_review", route_after_user_review, {"expert_review": "expert_review", "property_check": "property_check", "rule_check": "rule_check"}),
