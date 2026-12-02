@@ -27,8 +27,8 @@ from concept_platform.engineering_knowledge import (
     PropertyVerdictStatus,
 )
 from concept_platform.layer_agents import build_task_context
-from concept_platform.providers import HttpProviderAdapter
 from concept_platform.prompts import PROPERTY_SHARED_SYSTEM_PROMPT
+from concept_platform.providers import HttpProviderAdapter
 from concept_platform.state import NodeStatus, RunState
 
 PROPERTY_AGENT_VERSION = "property-v1"
