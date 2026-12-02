@@ -154,7 +154,7 @@ class DemoHandler(BaseHTTPRequestHandler):
             return
         try:
             from concept_platform.runtime_config import API_KEY, BASE_URL, LAYER_MODEL_ID
-            from concept_platform.layer_agents import HttpProviderAdapter
+            from concept_platform.providers import HttpProviderAdapter
             from concept_platform.agents import ProviderRequest
 
             adapter = HttpProviderAdapter(

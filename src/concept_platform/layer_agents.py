@@ -9,12 +9,10 @@ other domains are registered as reserved tool names.
 from __future__ import annotations
 
 import asyncio
-import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
 from concept_platform.agents import (
@@ -27,8 +25,6 @@ from concept_platform.agents import (
     AgentTaskContext,
     ProviderAdapter,
     ProviderRegistry,
-    ProviderRequest,
-    ProviderResponse,
 )
 from concept_platform.assessment_schemas import LayerAssessment
 from concept_platform.config import Environment
@@ -39,12 +35,15 @@ from concept_platform.prompts import (
     SCOPE_ENVELOPE_RULE,
     render_domain_pack,
 )
+from concept_platform.providers import (  # re-exported for existing importers
+    DEFAULT_MODEL_ID,
+    DEFAULT_MODEL_VERSION,
+    HttpProviderAdapter,
+)
 from concept_platform.state import NodeStatus, RunState
 
 LAYER_AGENT_VERSION = "layer-v1"
 DEFAULT_PROVIDER_ID = "layer-llm"
-DEFAULT_MODEL_ID = "layer-model"
-DEFAULT_MODEL_VERSION = "layer-model-v1"
 ROUTER_AGENT_ID = "layer_router"
 
 # One shared rule set for every domain tool agent.
@@ -164,84 +163,6 @@ LAYER_ROUTER_SYSTEM_INSTRUCTION = (
     "不得只写领域名称，不得要求跨域比较或其它领域信息，不得编造数值参数。\n"
     + SCOPE_ENVELOPE_RULE
 )
-
-
-class HttpProviderAdapter(ProviderAdapter):
-    """OpenAI-compatible /chat/completions adapter for structured JSON output."""
-
-    def __init__(
-        self,
-        *,
-        api_key: str,
-        base_url: str,
-        model_id: str = DEFAULT_MODEL_ID,
-        model_version: str = DEFAULT_MODEL_VERSION,
-    ) -> None:
-        self.api_key = api_key.strip().strip('"').strip("'")
-        url = base_url.strip().strip('"').strip("'").rstrip("/")
-        if not url.endswith("/chat/completions"):
-            url = url + "/chat/completions"
-        self.base_url = url
-        self.model_id = model_id.strip().strip('"').strip("'")
-        self.model_version = model_version
-
-    async def complete(self, request: ProviderRequest) -> ProviderResponse:
-        """Call an OpenAI-compatible /chat/completions endpoint for structured JSON."""
-
-        payload: dict[str, Any] = {
-            "task_input": request.task_input,
-            "task_context": request.task_context,
-            "output_schema": request.output_schema,
-            "tool_allowlist": list(request.tool_allowlist),
-            "token_budget": request.token_budget,
-        }
-        if request.repair_errors:
-            payload["repair_errors"] = list(request.repair_errors)
-            payload["repair_candidate"] = request.repair_candidate
-
-        messages = [
-            {
-                "role": "system",
-                "content": (
-                    request.system_instruction
-                    + "\n只输出一个 JSON 对象，且必须符合下面的 JSON Schema：\n"
-                    + json.dumps(request.output_schema, ensure_ascii=False)
-                ),
-            },
-            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
-        ]
-        body: dict[str, Any] = {
-            "model": self.model_id,
-            "messages": messages,
-            "temperature": 0,
-            "max_tokens": request.token_budget,
-            "response_format": {"type": "json_object"},
-        }
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
-        }
-
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            response = await client.post(self.base_url, headers=headers, json=body)
-            if response.status_code == 400 and "response_format" in body:
-                body.pop("response_format")
-                response = await client.post(self.base_url, headers=headers, json=body)
-            if response.is_error:
-                raise RuntimeError(
-                    f"LLM HTTP {response.status_code}: {response.text}"
-                ) from None
-            content = response.json()["choices"][0]["message"]["content"]
-
-        text = content.strip()
-        if text.startswith("```"):
-            text = text.strip("`")
-            if text.lower().startswith("json"):
-                text = text[4:].strip()
-        return ProviderResponse(
-            structured_output=json.loads(text),
-            model_version=self.model_version,
-        )
 
 
 def _definition(

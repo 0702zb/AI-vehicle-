@@ -34,7 +34,8 @@ from concept_platform.graph import (
     route_after_layer_agent,
     route_after_property_agent,
 )
-from concept_platform.layer_agents import HttpProviderAdapter, RAGHit, create_layer_agent_node
+from concept_platform.layer_agents import RAGHit, create_layer_agent_node
+from concept_platform.providers import HttpProviderAdapter
 from concept_platform.property_agent import create_property_agent_node
 from concept_platform.state import RunState
 

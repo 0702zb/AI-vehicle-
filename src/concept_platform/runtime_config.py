@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 
 from concept_platform.agents import ProviderAdapter
-from concept_platform.layer_agents import HttpProviderAdapter
+from concept_platform.providers import HttpProviderAdapter
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
