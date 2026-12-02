@@ -70,6 +70,7 @@ SHARED_RULES = (
     "输出必须是一个简洁 JSON：summary 写唯一的架构报告，property_impacts 至少一条；"
     "允许消费 upstream_handoffs 中显式交接的上游数值，但必须在 claims 中以 "
     "upstream:<上游原 subject> 的形式引用（例：upstream:body.wheelbase_mm）；"
+    "引用时必须原值转述，不得改写数值；交接只允许一跳，不得写成 upstream:upstream:...；"
     "不得引用本轮未交接的域、不得改写或推断上游未给出的数值、不得替其它领域下结论，"
     "也不得把 upstream_handoffs 当作 evidence_refs；"
     "upstream_handoffs 中 status 为 blocked 或 FAIL 的上游，凡依赖它的结论只能写 blocked 或 unknown。"
@@ -148,9 +149,10 @@ class ToolAgentInput(AgentInput):
     concept: str
     focus: str = ""
     rag_context: list[dict[str, Any]] = Field(default_factory=list)
-    #: Structured claims from the upstream domains this run already finished.
-    #: Empty is normal: a root domain, or a regeneration round that only re-runs
-    #: the conflicting domains.
+    #: Structured claims from the upstream domains this run already finished. Empty
+    #: only for a root domain, or when an upstream was never called and has no entry
+    #: in the ledger; a regeneration round reuses the frozen ledger instead of
+    #: handing over nothing and forcing the consumer to invent a value.
     upstream_handoffs: list[dict[str, Any]] = Field(default_factory=list)
 
 
@@ -255,7 +257,9 @@ def plan_tool_waves(tool_names: Sequence[str]) -> tuple[tuple[str, ...], ...]:
 
 
 #: Cap on handed-off claims per upstream domain. A domain that emits hundreds of
-#: claims must not silently become the consumer's whole context window.
+#: claims must not silently become the consumer's whole context window. The count is
+#: reported as ``claims_truncated`` so a rejected citation is explainable instead of
+#: looking like fabrication.
 MAX_HANDOFF_CLAIMS = 24
 
 UPSTREAM_REF_PREFIX = "upstream:"
@@ -268,6 +272,9 @@ def build_handoff(domain: str, assessment: LayerAssessment) -> dict[str, Any]:
     quote a sentence as if it were a measured value, which is the failure the
     ownership table exists to prevent; claims and impacts already carry units,
     baselines and evidence classes.
+
+    Claims the domain itself only relayed (``upstream:...``) stay in the payload for
+    audit but are not re-citable, because a relay is not a handover.
     """
 
     return {
@@ -285,6 +292,7 @@ def build_handoff(domain: str, assessment: LayerAssessment) -> dict[str, Any]:
             }
             for claim in assessment.claims[:MAX_HANDOFF_CLAIMS]
         ],
+        "claims_truncated": max(0, len(assessment.claims) - MAX_HANDOFF_CLAIMS),
         "property_impacts": [
             {
                 "property_id": impact.property_id,
@@ -297,28 +305,75 @@ def build_handoff(domain: str, assessment: LayerAssessment) -> dict[str, Any]:
     }
 
 
+def build_status_handoff(domain: str, status: NodeStatus) -> dict[str, Any]:
+    """A failed domain still hands over its status, never a value.
+
+    Without this the consumer sees no entry at all and cannot tell "the upstream was
+    blocked" from "the upstream was never called", so the shared rule that forces a
+    dependent conclusion to ``blocked``/``unknown`` could never fire.
+    """
+
+    return {
+        "from_domain": domain,
+        "layer_id": domain,
+        "status": status.value,
+        "claims": [],
+        "claims_truncated": 0,
+        "property_impacts": [],
+    }
+
+
+def handed_over_claims(
+    handoffs: Sequence[Mapping[str, Any]],
+) -> dict[str, Mapping[str, Any]]:
+    """Citation key -> the handed-over claim that key stands for.
+
+    Only one hop is citable. A claim whose subject already carries the prefix is a
+    relay: re-keying it would let ``upstream:upstream:...`` launder a value through
+    an intermediate domain, which the ownership table forbids.
+    """
+
+    table: dict[str, Mapping[str, Any]] = {}
+    for handoff in handoffs:
+        for claim in handoff["claims"]:
+            subject = str(claim["subject"])
+            if subject.startswith(UPSTREAM_REF_PREFIX):
+                continue
+            table[f"{UPSTREAM_REF_PREFIX}{subject}"] = claim
+    return table
+
+
 def handoff_subjects(handoffs: Sequence[Mapping[str, Any]]) -> frozenset[str]:
     """Citation keys a consumer may use: ``upstream:`` plus the upstream subject."""
 
-    return frozenset(
-        f"{UPSTREAM_REF_PREFIX}{claim['subject']}"
-        for handoff in handoffs
-        for claim in handoff["claims"]
-    )
+    return frozenset(handed_over_claims(handoffs))
+
+
+def _comparable(value: Any) -> Any:
+    """Numbers compare numerically so 2900 and 2900.0 are not a rewrite."""
+
+    if isinstance(value, bool):
+        return value
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return str(value).strip().casefold() if value is not None else None
 
 
 def validate_handoff_refs(
     proposal: LayerAssessment,
     *,
     domain: str,
-    allowed: frozenset[str],
+    allowed: Mapping[str, Mapping[str, Any]],
 ) -> None:
     """Reject claims that borrow another domain's authority without a handoff.
 
-    Two failures are caught. Citing an ``upstream:`` subject this run never handed
-    over is fabrication. Writing another domain's subject directly
-    (``body.wheelbase_mm`` inside a chassis report) claims an ownership the domain
-    does not have, even when the number happens to match.
+    Three failures are caught. Citing an ``upstream:`` subject this run never handed
+    over is fabrication. Restating a handed-over subject with a different value is a
+    rewrite of the owner's fact, which the citation prefix alone cannot license.
+    Writing another domain's subject directly (``body.wheelbase_mm`` inside a
+    chassis report) claims an ownership the domain does not have, even when the
+    number happens to match.
     """
 
     fabricated = tuple(
@@ -330,6 +385,18 @@ def validate_handoff_refs(
         raise AgentBackendValidationError(
             "Handoff reference is absent from this round's upstream_handoffs: "
             + ", ".join(fabricated[:3])
+        )
+
+    rewritten = tuple(
+        claim.subject
+        for claim in proposal.claims
+        if claim.subject in allowed
+        and _comparable(claim.value) != _comparable(allowed[claim.subject]["value"])
+    )
+    if rewritten:
+        raise AgentBackendValidationError(
+            "Handoff reference restates the upstream value with a different number: "
+            + ", ".join(rewritten[:3])
         )
 
     foreign = tuple(
@@ -513,7 +580,9 @@ def create_layer_agent_node(
         focus = str(call.arguments.get("focus", ""))
         rag_context: list[dict[str, Any]] = []
 
-        def blocked(reason: str, error: str) -> tuple[dict[str, Any], dict[str, Any], NodeStatus, None]:
+        def blocked(
+            reason: str, error: str
+        ) -> tuple[dict[str, Any], dict[str, Any], NodeStatus, dict[str, Any]]:
             return (
                 {"tool_name": call.tool_name, "arguments": call.arguments, "status": "blocked"},
                 {
@@ -527,7 +596,7 @@ def create_layer_agent_node(
                     "reason": reason,
                 },
                 NodeStatus.BLOCKED,
-                None,
+                build_status_handoff(call.tool_name, NodeStatus.BLOCKED),
             )
 
         try:
@@ -561,7 +630,7 @@ def create_layer_agent_node(
             validate_handoff_refs(
                 result.proposal,
                 domain=call.tool_name,
-                allowed=handoff_subjects(upstream_handoffs),
+                allowed=handed_over_claims(upstream_handoffs),
             )
         except Exception as exc:  # noqa: BLE001 - a broken domain must not abort the run
             return blocked(str(exc), type(exc).__name__)
@@ -600,12 +669,22 @@ def create_layer_agent_node(
         tool_calls: list[dict[str, Any]] = []
         tool_results: dict[str, Any] = {}
         statuses: list[NodeStatus] = []
+
+        # A regeneration round re-runs only the conflicting domains, so the upstream
+        # facts it must align with are not produced again. They come from the ledger a
+        # previous round wrote: without it every legitimate reference in round 2 would
+        # be rejected as fabrication, which is the opposite of §7.5 (a frozen domain
+        # is realigned, never overwritten). A domain re-run in this round is excluded
+        # from the frozen set so its own result always wins.
+        ledger: dict[str, Any] = dict(state["coverage"].get("layer_handoff_ledger") or {})
+        frozen = {name: item for name, item in ledger.items() if name not in by_name}
         handoffs: dict[str, dict[str, Any]] = {}
 
         for wave in waves:
             wave_calls = [by_name[name] for name in wave]
+            available = {**frozen, **handoffs}
             results = await asyncio.gather(
-                *(run_tool(state, concept, call, handoffs) for call in wave_calls)
+                *(run_tool(state, concept, call, available) for call in wave_calls)
             )
             for call, (call_trace, result_trace, call_status, handoff) in zip(wave_calls, results):
                 tool_calls.append(call_trace)
@@ -614,6 +693,8 @@ def create_layer_agent_node(
                     tool_results[call.tool_name] = result_trace
                 if handoff is not None:
                     handoffs[call.tool_name] = handoff
+
+        ledger.update(handoffs)
 
         status = max(statuses, key=_STATUS_SEVERITY.__getitem__) if statuses else NodeStatus.BLOCKED
         return {
@@ -625,7 +706,12 @@ def create_layer_agent_node(
                     "tool_results": tool_results,
                     "handoff_waves": [list(wave) for wave in waves],
                     "duplicate_tool_calls": list(duplicates),
+                    "frozen_handoffs": sorted(frozen),
+                    "truncated_handoffs": sorted(
+                        name for name, item in handoffs.items() if item.get("claims_truncated")
+                    ),
                 },
+                "layer_handoff_ledger": ledger,
                 "layer_agent_router_output": {
                     "status": router.proposal.status.value,
                     "summary": router.proposal.summary,

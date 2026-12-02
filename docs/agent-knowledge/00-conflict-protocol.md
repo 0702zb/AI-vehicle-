@@ -78,7 +78,8 @@
 
 允许行为：消费上游在本轮 handoff 中显式交接的数值，并在 claims 中以 `upstream:<上游 subject>`
 标明来源；上游未交接的域一律按 UNKNOWN 处理，不得自行补齐。该引用只是"转述所有者已声明的值"，
-不构成对上游的结论背书。
+不构成对上游的结论背书。转述必须原值转述（数值不得改写），且只允许一跳：写成
+`upstream:upstream:...` 等于让中间域二次交接同一事实，而它并无该事实的所有权。
 
 ---
 
@@ -118,7 +119,10 @@ LayerAssessment[] ──claim_extractor──> ClaimLedger[] ──rule_engine�
 ```
 
 - **ClaimLedger（声明账本）**：把每个领域的 `summary` 与 `property_impacts` 解析为结构化声明：
-  `{domain, subject, value, unit, baseline, evidence_class, confidence, source_ids, statement}`。
+  `{domain, subject, value, unit, baseline, evidence_class, confidence, source_ids, statement, origin}`。
+  `origin` 取 `self`（本域声明）或 `upstream:<上游 subject>`（转述上游交接值）；规则引擎据 `origin`
+  跳过"转述"声明的 C1 判定——转述不是第二次声明，值不一致时应先查交接记录，而不是把下游判成
+  事实矛盾。缺少 `origin` 的账本会把转述当成本域独立结论，制造假 C1。
   实现方式二选一：
   - 推荐：扩展 `LayerAssessment` 增加 `claims: list[Claim]`（需改 schema 与 prompt）；
   - 兼容现状：用推理档模型做一次"只提取、不推断"的抽取调用，输出 JSON，原输出不改。

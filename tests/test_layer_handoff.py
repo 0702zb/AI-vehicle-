@@ -264,10 +264,158 @@ async def test_a_blocked_upstream_hands_over_its_status_not_a_guess() -> None:
     node = create_layer_agent_node(adapter=adapter, model_version="mock-v1")
     result = await node(initial_state())
 
-    # An empty property_impacts tuple fails schema validation, so body must be blocked
-    # and chassis must still run without receiving a fabricated handoff.
+    # An empty property_impacts tuple fails schema validation, so body must be blocked.
+    # Its status still reaches the consumer: without it the rule "a blocked upstream
+    # forces blocked/unknown downstream" could never fire, because the consumer would
+    # see no entry at all and could not tell "blocked" from "never called".
     assert result["coverage"]["layer_agent_trace"]["tool_results"]["body"]["status"] == "blocked"
-    assert adapter.inputs["chassis"]["upstream_handoffs"] == []
+    handoff = adapter.inputs["chassis"]["upstream_handoffs"]
+    assert [item["from_domain"] for item in handoff] == ["body"]
+    assert handoff[0]["status"] == "blocked"
+    assert handoff[0]["claims"] == []
+
+
+@pytest.mark.asyncio
+async def test_restating_a_handed_over_value_with_a_different_number_is_rejected() -> None:
+    """The citation key alone must not license a rewrite of the owner's fact."""
+
+    domains = {
+        "body": assessment("body", (("body.wheelbase_mm", 2900),)),
+        "chassis": assessment("chassis", (("upstream:body.wheelbase_mm", 3200),)),
+    }
+    result, _ = await run_node(("body", "chassis"), domains)
+
+    assert result["node_status"]["layer_agent"] is NodeStatus.BLOCKED
+    trace = result["coverage"]["layer_agent_trace"]["tool_results"]["chassis"]
+    assert "different number" in trace["reason"]
+
+
+@pytest.mark.asyncio
+async def test_a_handed_over_value_may_be_restated_with_an_equal_number() -> None:
+    """2900 and 2900.0 are the same claim; a float round-trip must not block."""
+
+    domains = {
+        "body": assessment("body", (("body.wheelbase_mm", 2900),)),
+        "chassis": assessment("chassis", (("upstream:body.wheelbase_mm", 2900.0),)),
+    }
+    result, _ = await run_node(("body", "chassis"), domains)
+
+    assert result["node_status"]["layer_agent"] is NodeStatus.SUPPORTED
+
+
+@pytest.mark.asyncio
+async def test_a_relayed_value_cannot_be_relayed_again() -> None:
+    """Re-keying an already prefixed subject would launder a value one hop further."""
+
+    domains = {
+        "body": assessment("body", (("body.wheelbase_mm", 2900),)),
+        "interior": assessment("interior", (("upstream:body.wheelbase_mm", 2900),)),
+        "drive": assessment("drive", (("upstream:upstream:body.wheelbase_mm", 2900),)),
+    }
+    result, adapter = await run_node(("body", "interior", "drive"), domains)
+
+    assert result["node_status"]["layer_agent"] is NodeStatus.BLOCKED
+    trace = result["coverage"]["layer_agent_trace"]["tool_results"]["drive"]
+    assert "absent from this round" in trace["reason"]
+    # The relay stays visible to the consumer for audit, it just is not re-citable.
+    relayed = [
+        item
+        for item in adapter.inputs["drive"]["upstream_handoffs"]
+        if item["from_domain"] == "interior"
+    ]
+    assert relayed[0]["claims"][0]["subject"] == "upstream:body.wheelbase_mm"
+
+
+@pytest.mark.asyncio
+async def test_a_truncated_handoff_is_reported_instead_of_looking_fabricated() -> None:
+    body_claims = tuple((f"body.metric_{index}", index) for index in range(24)) + (
+        ("body.wheelbase_mm", 2900),
+    )
+    domains = {
+        "body": assessment("body", body_claims),
+        "chassis": assessment("chassis", (("upstream:body.wheelbase_mm", 2900),)),
+    }
+    result, _ = await run_node(("body", "chassis"), domains)
+
+    assert result["node_status"]["layer_agent"] is NodeStatus.BLOCKED
+    trace = result["coverage"]["layer_agent_trace"]
+    assert trace["truncated_handoffs"] == ["body"]
+
+
+@pytest.mark.asyncio
+async def test_regeneration_reuses_the_frozen_ledger_instead_of_blocking() -> None:
+    """Round 2 re-runs only the conflicting domain; its upstream facts are frozen."""
+
+    handoffs = {
+        "body": {
+            "from_domain": "body",
+            "layer_id": "body",
+            "status": "supported",
+            "claims": [
+                {
+                    "subject": "body.wheelbase_mm",
+                    "value": 2900,
+                    "unit": "mm",
+                    "baseline": "GVW",
+                    "evidence_class": "ASSUMED",
+                    "confidence": "LOW",
+                }
+            ],
+            "claims_truncated": 0,
+            "property_impacts": [],
+        }
+    }
+    domains = {
+        "chassis": assessment("chassis", (("upstream:body.wheelbase_mm", 2900),)),
+    }
+    result, adapter = await run_node(
+        ("body", "chassis"),
+        domains,
+        conflict_targets=["chassis"],
+        layer_handoff_ledger=handoffs,
+    )
+
+    assert adapter.order == ["router", "chassis"]
+    frozen = adapter.inputs["chassis"]["upstream_handoffs"]
+    assert [item["from_domain"] for item in frozen] == ["body"]
+    assert result["node_status"]["layer_agent"] is NodeStatus.SUPPORTED
+    assert result["coverage"]["layer_agent_trace"]["frozen_handoffs"] == ["body"]
+
+
+@pytest.mark.asyncio
+async def test_a_fresh_result_in_the_same_round_wins_over_the_ledger() -> None:
+    stale = {
+        "body": {
+            "from_domain": "body",
+            "layer_id": "body",
+            "status": "supported",
+            "claims": [
+                {
+                    "subject": "body.wheelbase_mm",
+                    "value": 2800,
+                    "unit": "mm",
+                    "baseline": "GVW",
+                    "evidence_class": "ASSUMED",
+                    "confidence": "LOW",
+                }
+            ],
+            "claims_truncated": 0,
+            "property_impacts": [],
+        }
+    }
+    domains = {
+        "body": assessment("body", (("body.wheelbase_mm", 2900),)),
+        "chassis": assessment("chassis", (("upstream:body.wheelbase_mm", 2900),)),
+    }
+    result, adapter = await run_node(("body", "chassis"), domains, layer_handoff_ledger=stale)
+
+    assert result["node_status"]["layer_agent"] is NodeStatus.SUPPORTED
+    assert adapter.inputs["chassis"]["upstream_handoffs"][0]["claims"][0]["value"] == 2900
+
+
+def test_the_rule_states_one_hop_and_verbatim_restatement() -> None:
+    assert "一跳" in SHARED_RULES
+    assert "原值转述" in SHARED_RULES
 
 
 @pytest.mark.asyncio

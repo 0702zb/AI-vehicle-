@@ -125,12 +125,46 @@ Four changes make the rule enforceable:
 - **The handoff is structured.** Downstream agents receive `upstream_handoffs` built from claims and
   property impacts only. `summary` is excluded on purpose: handing over prose invites a consumer to
   quote a sentence as a measured value.
-- **The backend enforces it.** A claim whose subject is `upstream:<subject>` must match a value handed
-  over this round; a claim that writes another domain's subject directly is rejected even when the
-  number matches. Both fail closed as `BLOCKED` with the reason in the trace.
+- **The backend enforces it.** `validate_handoff_refs` rejects three shapes: a subject this round
+  never handed over; a handed-over subject restated with a different number; another domain's subject
+  written directly even when the number matches. All fail closed as `BLOCKED` with the reason in the
+  trace.
+- **The citation is one hop, and the value is verbatim.** `handed_over_claims` skips claims whose
+  subject already carries `upstream:`, so `upstream:upstream:...` cannot launder a value through an
+  intermediate domain; the value comparison uses numeric equality, so `2900` and `2900.0` are the
+  same claim while `3200` is a rewrite.
+- **A failed upstream still hands over its status.** `build_status_handoff` puts a claim-free entry
+  with `status=blocked` into the payload. Otherwise the consumer sees nothing at all and cannot
+  distinguish "blocked" from "never called", which would make the shared rule ("a blocked upstream
+  forces `blocked`/`unknown` downstream") impossible to obey.
+- **Regeneration reads a frozen ledger.** Round 2 re-runs only the conflicting domains, so it cannot
+  re-derive its upstream facts. The node writes `coverage["layer_handoff_ledger"]` and reads it back
+  on the next entry; a domain re-run in the same round overrides its ledger entry. Without this every
+  legitimate `upstream:` reference in round 2 would be rejected as fabrication — the opposite of §7.5
+  (a frozen domain is realigned, never overwritten).
+- **Truncation is visible.** `build_handoff` caps claims at `MAX_HANDOFF_CLAIMS = 24` and reports
+  `claims_truncated`, surfaced in `layer_agent_trace.truncated_handoffs`. A citation of the 25th claim
+  is still rejected, but the trace now explains why instead of leaving it looking fabricated.
 
 Cost: a full eight-domain run is five waves instead of one, so wall-clock latency grows with chain
 depth. The MVP scope (cockpit + powertrain) is two waves.
+
+### What the subgraph does not do (known gap, not a violation)
+
+The `domains/` subgraph enforces the handoff contract only in its weak form. `make_domain_node`
+injects no `upstream_handoffs` and `DomainTaskInput` has no such field, so cockpit cannot receive a
+body envelope value as a claim, and `DomainProposal.handoff` is checked for field presence
+(`missing_handoff_fields`) but not for provenance. Consequences:
+
+- the five-domain chain in the subgraph is an **execution order**, not a data handoff;
+- a consumer cannot commit the `upstream:` violation because it has no citation channel at all, so
+  the contract is not broken — it is unimplemented;
+- the policy line "a field the upstream did not produce is `blocked`" stays unenforceable there for
+  the same reason: the node never tells the model what the upstream produced.
+
+Closing it requires reading the upstream proposal artifact inside the subgraph (a store read plus a
+`DomainTaskInput` field) and deciding whether the subgraph or `layer_agents.py` is the single runtime;
+until then only the legacy node is contract-complete.
 
 ## Correction log carried into code
 
@@ -154,6 +188,10 @@ depth. The MVP scope (cockpit + powertrain) is two waves.
 | C-16 | Deadlock detection is a dispatch budget, not an unreachable "never ready" test |
 | C-17 | Market comes from `coverage.market`, falling back to an assembly parameter (default `CN`); the node never hard-codes it |
 | C-18 | The legacy layer node forbade all cross-domain use; the ban is replaced by the handoff contract (derived dependencies, wave dispatch, structured payload, backend reference check) |
+| C-19 | The reference check compares the restated value, not just the `upstream:` key; a valid key with a rewritten number is a C1-class fact rewrite |
+| C-20 | A relay is not a handover: `upstream:`-prefixed claims are not re-citable, so a value cannot be laundered through an intermediate domain |
+| C-21 | Regeneration reuses `coverage["layer_handoff_ledger"]`; without it round 2 rejects every legitimate upstream reference as fabricated |
+| C-22 | A blocked domain hands over `status=blocked` with no claims, so the "depend on a blocked upstream ⇒ blocked/unknown" rule is enforceable |
 
 ## Tests
 
@@ -172,5 +210,8 @@ shape, and fail-closed behaviour on incomplete state.
 
 `tests/test_layer_handoff.py` covers the derived dependency map against the car-domain chain, wave
 ordering, projection of an uncalled upstream, duplicate-call collapsing, the prose-free handoff
-payload, rejection of a fabricated `upstream:` reference, rejection of another domain's subject, and
-that a domain's own claims are not mistaken for cross-domain ones.
+payload, rejection of a fabricated `upstream:` reference, rejection of another domain's subject,
+that a domain's own claims are not mistaken for cross-domain ones, rejection of a rewritten value
+under a valid key, numeric equality across `int`/`float`, rejection of a two-hop relay, the
+status-only handoff of a blocked upstream, truncation visibility, and the frozen ledger a
+regeneration round reads instead of blocking.
