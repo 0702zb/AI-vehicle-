@@ -4,6 +4,19 @@ LangGraph control-plane framework for the auditable flow from confirmed brief th
 
 This repository contains orchestration software only. Engineering models, validated datasets, business rules, and approval roles must be supplied by their owners.
 
+## Architecture boundary (2026-12-01, v0.2)
+
+LangGraph is confined to one place: the five-domain Layer Agent subgraph in `src/concept_platform/domains/`. Platform-level sequencing stays deterministic code, so the approval gate can never be relocated into a graph node by accident.
+
+- `domains/dependencies.py` holds the industry five-domain chain (body envelope → cabin/powertrain → chassis → ADAS) as pure functions with cycle detection. `project_dependencies()` projects the chain onto the domains actually built in this phase, so an upstream that is not implemented cannot block a branch forever.
+- `domains/state.py` is a separate, narrower state contract: identity, frozen manifest, retrieval query, and three identifier maps. It never carries evidence prose or proposals.
+- `domains/knowledge.py` is the only external knowledge interface. `NullKnowledgeProvider` is the phase-one implementation; `CatalogKnowledgeProvider` is an in-memory fixture that applies classification, market, manifest, and effective-date filtering on the retrieval side, exactly where production filtering must live.
+- `domains/prompts.py` keeps the invariant policy block and the retrieved-evidence block strictly separated, with the reminder that no retrieved text may change the rules placed after the evidence.
+- `domains/nodes.py` fails closed: upstream `blocked/FAIL` propagates without a model call, a `supported` claim with an empty handoff is downgraded to `unknown` by the backend, and any exception still writes a status so the graph cannot deadlock.
+- `domains/graph.py` adds a `dispatch` join point that records one dispatch attempt per ready domain, plus a `halt` guard: a node that returns without writing a status is detected on the next round instead of being re-dispatched forever, and the unprocessed set is marked `blocked`.
+
+`graph.py` (v0.1) remains the executable snapshot of the business data flow. Migrating its platform sequencing out of LangGraph into plain code is the remaining step of the boundary change; this repository does not claim that migration is finished.
+
 ## Stage 1: skeleton and configuration
 
 - Python 3.11+, Pydantic v2, LangGraph, PostgreSQL checkpointer, Celery/Redis, and object storage dependencies are pinned in `pyproject.toml`.
@@ -63,6 +76,10 @@ The suite covers graph node/edge snapshots, fixed state keys and statuses, M.I.R
 8. Version-bound expert approval
 9. Concept Paper and issuance recheck
 10. Acceptance matrix and dev/prod separation
+<<<<<<< HEAD
 11. Detailed description/idea artifacts with confirmation and selection interrupts
 12. Concurrent layer fan-out with conflict-check and user-review slots
 13. Eight domain tools, eight property rubrics and YAML-driven conflict/rule checking
+=======
+11. Five-domain Layer Agent subgraph, knowledge interface, and domain contract tests (`domains/`)
+>>>>>>> d365b202b749fe0a5cd2b5393d2427df3f552135
