@@ -284,6 +284,7 @@ class HttpProviderAdapter(ProviderAdapter):
         model_version: str = DEFAULT_MODEL_VERSION,
         timeout_seconds: float = 60.0,
         verify: bool | str | ssl.SSLContext | None = None,
+        trust_env: bool = True,
     ) -> None:
         self.api_key = api_key.strip().strip('"').strip("'")
         url = base_url.strip().strip('"').strip("'").rstrip("/")
@@ -293,6 +294,7 @@ class HttpProviderAdapter(ProviderAdapter):
         self.model_id = model_id.strip().strip('"').strip("'")
         self.model_version = model_version
         self.timeout_seconds = timeout_seconds
+        self.trust_env = trust_env
         if verify is not None:
             self.verify = verify
         elif truststore is not None:
@@ -338,12 +340,21 @@ class HttpProviderAdapter(ProviderAdapter):
         }
 
         async with httpx.AsyncClient(
-            timeout=self.timeout_seconds, trust_env=False, verify=self.verify
+            timeout=self.timeout_seconds, trust_env=self.trust_env, verify=self.verify
         ) as client:
-            response = await client.post(self.base_url, headers=headers, json=body)
+            async def post() -> httpx.Response:
+                last_error: Exception | None = None
+                for _ in range(3):
+                    try:
+                        return await client.post(self.base_url, headers=headers, json=body)
+                    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout) as exc:
+                        last_error = exc
+                raise last_error  # type: ignore[misc]
+
+            response = await post()
             if response.status_code == 400 and "response_format" in body:
                 body.pop("response_format")
-                response = await client.post(self.base_url, headers=headers, json=body)
+                response = await post()
             if response.is_redirect:
                 location = response.headers.get("location", "")
                 host = httpx.URL(location).host if location else "unknown"
@@ -377,6 +388,7 @@ def _definition(
     provider_id: str,
     model_id: str,
     model_version: str,
+    token_budget: int = 4096,
 ) -> AgentDefinition:
     return AgentDefinition(
         agent_id=agent_id,
@@ -389,7 +401,8 @@ def _definition(
         model_id=model_id,
         model_version=model_version,
         tool_allowlist=frozenset(TOOL_DEFINITIONS),
-        token_budget=4096,
+        token_budget=token_budget,
+        max_schema_repairs=3,
     )
 
 
@@ -402,6 +415,7 @@ def create_layer_agent_node(
     model_id: str = DEFAULT_MODEL_ID,
     model_version: str = DEFAULT_MODEL_VERSION,
     rag: RAGProvider | None = None,
+    token_budget: int = 4096,
 ) -> Callable[[RunState], dict[str, Any]]:
     """Build the layer_agent node.
 
@@ -434,6 +448,7 @@ def create_layer_agent_node(
             provider_id=provider_id,
             model_id=model_id,
             model_version=model_version,
+            token_budget=token_budget,
         )
     )
     for name, tool in TOOL_DEFINITIONS.items():
@@ -454,11 +469,13 @@ def create_layer_agent_node(
                     + REVISION_RULE
                     + "\nlayer_id 必须等于 Domain Pack 的 domain_id。"
                     + "property_impacts.property_id 只能使用 mass、package_space、"
-                    + "efficiency_range、cost_mek。"
+                    + "efficiency_range、cost_mek、investment、safety_regulation、"
+                    + "cop_rate、timeline_maturity。"
                 ),
                 provider_id=provider_id,
                 model_id=model_id,
                 model_version=model_version,
+                token_budget=token_budget,
             )
         )
 

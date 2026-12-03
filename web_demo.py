@@ -29,6 +29,264 @@ USE_MOCK = os.environ.get("WEB_DEMO_MOCK", "").strip().lower() in {"1", "true", 
 # Multi-concept orchestrator sessions: thread_id -> compiled graph
 _ORCHESTRATOR_GRAPHS: dict[str, Any] = {}
 
+# New sequential flow sessions: thread_id -> {graph, store, manifest, config}
+_NEW_FLOW_SESSIONS: dict[str, dict[str, Any]] = {}
+NEW_FLOW_ARTIFACT_DIR = ROOT / "web_newflow_artifacts"
+
+
+def _newflow_mock_overrides(store, manifest: str, idea_budget: int):
+    from concept_platform.agents import MockProvider, ProviderResponse
+    from concept_platform.concept_briefing import (
+        DESCRIPTION_AGENT_ID,
+        IDEA_AGENT_ID,
+        ConceptDescription,
+        DescriptionInput,
+        IdeaInput,
+        IdeaProposal,
+        DescriptionService,
+        IdeaService,
+        make_description_confirmation_node,
+        make_description_node,
+        make_idea_node,
+        make_idea_selection_node,
+    )
+    from concept_platform.layer_agents import create_layer_agent_node
+    from concept_platform.rule_checks import (
+        ConflictCheckService,
+        ConflictRuleEngine,
+        make_conflict_check_node,
+    )
+    from demo_fixtures import (
+        DOMAINS,
+        StubRAG,
+        base_proposal,
+        description_payload,
+        domain_output,
+        executor,
+        one_idea,
+        router_output,
+    )
+
+    project_id = "web-project"
+    concept_id = "web-concept"
+
+    def scoped(payload: dict[str, Any]) -> dict[str, Any]:
+        value = dict(payload)
+        value.update(
+            project_id=project_id,
+            concept_id=concept_id,
+            concept_version="brief-v1",
+            context_manifest_hash=manifest,
+        )
+        return value
+
+    class FiveIdeaAdapter:
+        async def complete(self, request):
+            payload = {
+                **base_proposal(),
+                "description_ref": request.task_input["description_ref"],
+                "description_version": request.task_input["description_version"],
+                "ideas": [one_idea(f"idea-{i + 1}") for i in range(idea_budget)],
+            }
+            for key in ("project_id", "concept_id", "concept_version", "context_manifest_hash"):
+                payload[key] = request.task_context[key]
+            return ProviderResponse(structured_output=payload, model_version="mock-v1")
+
+    description_service = DescriptionService(
+        executor=executor(
+            DESCRIPTION_AGENT_ID, "description-v1", DescriptionInput,
+            ConceptDescription, scoped(description_payload()),
+        ),
+        artifact_store=store, rag=StubRAG(manifest, "web-project"),
+        agent_id=DESCRIPTION_AGENT_ID, agent_version="description-v1",
+    )
+    idea_service = IdeaService(
+        executor=executor(
+            IDEA_AGENT_ID, "idea-v1", IdeaInput, IdeaProposal,
+            adapter=FiveIdeaAdapter(),
+        ),
+        artifact_store=store,
+        agent_id=IDEA_AGENT_ID, agent_version="idea-v1",
+        idea_budget=idea_budget,
+    )
+    responses = [ProviderResponse(structured_output=scoped(router_output()), model_version="mock-v1")]
+    responses.extend(
+        ProviderResponse(
+            structured_output=scoped(domain_output(domain)), model_version="mock-v1"
+        )
+        for domain in DOMAINS
+    )
+    responses.append(
+        ProviderResponse(structured_output=scoped(router_output()), model_version="mock-v1")
+    )
+    responses.append(
+        ProviderResponse(
+            structured_output=scoped(domain_output("body", 2900)), model_version="mock-v1"
+        )
+    )
+    responses.append(
+        ProviderResponse(
+            structured_output=scoped(domain_output("chassis", 2900)), model_version="mock-v1"
+        )
+    )
+    return {
+        "description_agent": make_description_node(description_service),
+        "description_confirmation": make_description_confirmation_node(description_service),
+        "idea_agent": make_idea_node(idea_service),
+        "idea_selection": make_idea_selection_node(idea_service),
+        "layer_agent": create_layer_agent_node(
+            adapter=MockProvider(responses), model_version="mock-v1"
+        ),
+        "conflict_check": make_conflict_check_node(
+            ConflictCheckService(engine=ConflictRuleEngine.from_file(), artifact_store=store)
+        ),
+    }
+
+
+def _build_newflow_graph(store, manifest: str, idea_budget: int):
+    from langgraph.checkpoint.memory import InMemorySaver
+    from concept_platform.graph import build_graph
+
+    if USE_MOCK:
+        overrides = _newflow_mock_overrides(store, manifest, idea_budget)
+    else:
+        from concept_platform.real_flow import build_real_overrides
+
+        overrides = build_real_overrides(
+            artifact_store=store,
+            context_manifest_hash=manifest,
+            project_id="web-project",
+            idea_budget=idea_budget,
+        )
+    return build_graph(checkpointer=InMemorySaver(), node_overrides=overrides)
+
+
+async def _newflow_payload(result: dict[str, Any], session: dict[str, Any]) -> dict[str, Any]:
+    store = session["store"]
+    coverage = result.get("coverage") or {}
+
+    async def load(ref: str | None) -> dict[str, Any] | None:
+        if not ref:
+            return None
+        try:
+            return await store.get_json(ref)
+        except Exception:
+            return None
+
+    description = await load(coverage.get("description_ref"))
+    ideas = []
+    for ref in coverage.get("idea_refs") or ():
+        loaded = await load(ref)
+        if loaded:
+            ideas.append(loaded)
+    conflict = await load(coverage.get("conflict_report_ref"))
+    conflict_report = conflict.get("report") if conflict else None
+    interrupts = result.get("__interrupt__") or ()
+    interrupt_value = interrupts[0].value if interrupts else None
+    return {
+        "mode": "mock" if USE_MOCK else "real",
+        "thread_id": session["thread_id"],
+        "kind": interrupt_value.get("kind") if interrupt_value else None,
+        "options": (
+            [{"idea_ref": item["idea_ref"], "idea_id": item["idea_id"], "title": item["title"]}
+             for item in interrupt_value.get("ideas", ())]
+            if interrupt_value and interrupt_value.get("kind") == "idea_selection"
+            else []
+        ),
+        "node_status": {
+            key: value.value if hasattr(value, "value") else str(value)
+            for key, value in (result.get("node_status") or {}).items()
+        },
+        "description": description.get("document") if description else None,
+        "description_ref": coverage.get("description_ref"),
+        "ideas": [item.get("idea") for item in ideas if item],
+        "selected_idea": coverage.get("selected_idea"),
+        "layer_trace": coverage.get("layer_agent_trace") or {},
+        "conflict": (
+            {
+                "decision": conflict_report.get("decision"),
+                "round": conflict.get("round"),
+                "summary": conflict_report.get("summary"),
+                "next_actions": conflict_report.get("next_actions"),
+                "affected_domains": conflict_report.get("affected_domains"),
+                "conflicts": conflict_report.get("conflicts"),
+                "material_evaluations": [
+                    item for item in conflict_report.get("evaluations", ())
+                    if item.get("decision") != "UNKNOWN"
+                ],
+            }
+            if conflict_report
+            else None
+        ),
+        "artifact_dir": str(NEW_FLOW_ARTIFACT_DIR),
+        "error": coverage.get("description_error") or coverage.get("idea_error"),
+    }
+
+
+def _handle_newflow(self, path: str) -> None:
+    from langgraph.types import Command
+
+    try:
+        length = int(self.headers.get("Content-Length", "0"))
+        payload = json.loads(self.rfile.read(length) or b"{}")
+        if path == "/api/newflow/start":
+            text = str(payload.get("text") or "").strip()
+            if not text:
+                self._send_json(400, {"error": "text is required"})
+                return
+            budget = max(2, min(8, int(payload.get("idea_budget", 5))))
+            thread_id = f"newflow-{int(time.time() * 1000)}"
+            manifest = f"sha256:web-{thread_id}"
+            from concept_platform.artifacts import LocalArtifactStore
+
+            store = LocalArtifactStore(NEW_FLOW_ARTIFACT_DIR)
+            graph = _build_newflow_graph(store, manifest, budget)
+            config = {"configurable": {"thread_id": thread_id}}
+            session = {
+                "graph": graph, "store": store, "config": config, "thread_id": thread_id
+            }
+            _NEW_FLOW_SESSIONS[thread_id] = session
+            from concept_platform.state import RunState
+
+            initial: RunState = {
+                "run_id": thread_id,
+                "brief_version": "brief-v1",
+                "context_manifest_hash": manifest,
+                "node_status": {},
+                "coverage": {
+                    "project_id": "web-project",
+                    "concept_id": "web-concept",
+                    "user_input": text,
+                    "vehicle_class": "suv",
+                    "variant": "progressive",
+                },
+                "result_ids": [],
+                "approval_version": None,
+                "pending_writes": [],
+            }
+            result = asyncio.run(graph.ainvoke(initial, config))
+            self._send_json(200, asyncio.run(_newflow_payload(result, session)))
+            return
+
+        thread_id = str(payload.get("thread_id") or "")
+        session = _NEW_FLOW_SESSIONS.get(thread_id)
+        if session is None:
+            self._send_json(404, {"error": "Unknown thread_id"})
+            return
+        resume = payload.get("resume")
+        if not isinstance(resume, dict):
+            self._send_json(400, {"error": "resume object is required"})
+            return
+        result = asyncio.run(
+            session["graph"].ainvoke(Command(resume=resume), session["config"])
+        )
+        self._send_json(200, asyncio.run(_newflow_payload(result, session)))
+    except Exception as exc:
+        import traceback
+
+        traceback.print_exc()
+        self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"[:600]})
+
 
 def _wrap_studio_agent(node, node_key: str, base: dict[str, Any], coverage_fn):
     """Adapt a studio node to the orchestrator contract: read state, write state."""
@@ -153,6 +411,8 @@ class DemoHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         path = urlparse(self.path).path
         if path in ("/", "/index.html"):
+            self._send(200, (WEB_DIR / "index.html").read_bytes(), "text/html; charset=utf-8")
+        elif path == "/new_flow":
             self._send(200, (WEB_DIR / "index.html").read_bytes(), "text/html; charset=utf-8")
         elif path == "/api/llm-check":
             self._handle_llm_check()
@@ -288,6 +548,9 @@ class DemoHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path in ("/api/orchestrate", "/api/orchestrate/select"):
             self._handle_orchestrate(path)
+            return
+        if path in ("/api/newflow/start", "/api/newflow/resume"):
+            _handle_newflow(self, path)
             return
         self._send_json(404, {"error": "not found"})
 

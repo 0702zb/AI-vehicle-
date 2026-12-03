@@ -84,7 +84,7 @@ class AgentDefinition(BaseModel):
     token_budget: int = Field(default=4096, gt=0)
     timeout_seconds: float = Field(default=60.0, gt=0)
     stop_conditions: tuple[str, ...] = ()
-    max_schema_repairs: int = Field(default=1, ge=0, le=1)
+    max_schema_repairs: int = Field(default=1, ge=0, le=3)
 
     @model_validator(mode="after")
     def output_schema_is_proposal(self) -> AgentDefinition:
@@ -299,8 +299,10 @@ class AgentExecutor:
                     proposal = definition.output_schema.model_validate(response.structured_output)
                 except ValidationError as exc:
                     if repair_index >= definition.max_schema_repairs:
+                        details = "; ".join(repair_errors[:8]) or "unknown schema mismatch"
                         raise AgentBackendValidationError(
-                            "Agent output failed schema validation after the allowed repair."
+                            f"Agent output failed schema validation after "
+                            f"{definition.max_schema_repairs} repair(s): {details}"
                         ) from exc
                     repair_errors = tuple(
                         f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"

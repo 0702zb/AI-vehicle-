@@ -3,394 +3,419 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>概念工程评估 · 本地演示</title>
+<title>概念工程工作流</title>
 <style>
   :root {
-    --bg: #0f172a;
-    --panel: #1e293b;
-    --panel-2: #334155;
-    --text: #e2e8f0;
-    --muted: #94a3b8;
-    --accent: #38bdf8;
-    --accent-2: #0ea5e9;
-    --ok: #22c55e;
-    --warn: #f59e0b;
-    --err: #ef4444;
-    --border: #475569;
+    --bg:#0b1220; --panel:#111d33; --panel-2:#1b2a45; --line:#2b3d59;
+    --text:#e8eef8; --muted:#9fb0c8; --accent:#5cc8ff; --accent-2:#2b8fd6;
+    --ok:#38d39f; --warn:#ffc857; --err:#ff6b6b;
   }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
-    background: linear-gradient(160deg, #0f172a 0%, #1e293b 55%, #0b1220 100%);
-    color: var(--text);
-    min-height: 100vh;
-    line-height: 1.6;
-  }
-  .wrap { max-width: 1080px; margin: 0 auto; padding: 40px 24px 64px; }
-  header h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: .5px; }
-  header p { color: var(--muted); margin: 0 0 28px; font-size: 14px; }
-  .tab {
-    background: transparent; color: var(--muted); border: 1px solid var(--border);
-    padding: 8px 16px; font-size: 13px; font-weight: 500;
-  }
-  .tab.active { color: var(--accent); border-color: var(--accent); background: rgba(56,189,248,.1); }
-  .badge {
-    display: inline-block; font-size: 12px; color: var(--accent);
-    border: 1px solid var(--accent); border-radius: 999px;
-    padding: 2px 10px; margin-left: 10px; vertical-align: middle;
-  }
-  .panel {
-    background: var(--panel); border: 1px solid var(--border);
-    border-radius: 16px; padding: 22px 24px; margin-bottom: 22px;
-    box-shadow: 0 12px 30px rgba(0,0,0,.25);
-  }
-  .panel h2 { font-size: 16px; margin: 0 0 14px; color: var(--accent); }
-  textarea {
-    width: 100%; min-height: 110px; resize: vertical;
-    background: var(--panel-2); color: var(--text);
-    border: 1px solid var(--border); border-radius: 10px;
-    padding: 12px 14px; font-size: 14px; font-family: inherit; line-height: 1.6;
-  }
-  textarea:focus { outline: none; border-color: var(--accent); }
-  .row { display: flex; align-items: center; gap: 14px; margin-top: 14px; flex-wrap: wrap; }
-  button {
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    color: #fff; border: none; border-radius: 10px;
-    padding: 11px 26px; font-size: 15px; font-weight: 600;
-    cursor: pointer; transition: opacity .2s, transform .1s;
-  }
-  button:hover { opacity: .92; }
-  button:active { transform: translateY(1px); }
-  button:disabled { opacity: .5; cursor: not-allowed; }
-  .hint { color: var(--muted); font-size: 12px; margin: 0; }
-  .spinner {
-    width: 16px; height: 16px; border: 2px solid var(--border);
-    border-top-color: var(--accent); border-radius: 50%;
-    animation: spin .8s linear infinite; display: none;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  .label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-  .pill {
-    display: inline-block; font-size: 12px; font-weight: 600;
-    padding: 3px 12px; border-radius: 999px;
-  }
-  .pill.ok { background: rgba(34,197,94,.15); color: var(--ok); }
-  .pill.warn { background: rgba(245,158,11,.15); color: var(--warn); }
-  .pill.err { background: rgba(239,68,68,.15); color: var(--err); }
-  .divider { height: 1px; background: var(--border); margin: 18px 0; }
-  .error {
-    background: rgba(239,68,68,.12); border: 1px solid var(--err);
-    color: #fca5a5; border-radius: 10px; padding: 12px 14px; font-size: 13px;
-  }
-  table.rules { width: 100%; border-collapse: collapse; font-size: 12px; }
-  table.rules th, table.rules td {
-    border: 1px solid var(--border); padding: 6px 8px;
-    text-align: left; vertical-align: top; word-break: break-word;
-  }
-  table.rules th { background: var(--panel-2); color: var(--accent); }
-  table.rules td { color: var(--text); }
-  .rule-reason { color: var(--muted); font-size: 11px; margin-top: 4px; }
-  [hidden] { display: none !important; }
-  footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 30px; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;
+    line-height:1.65; }
+  .app { max-width:1120px; margin:0 auto; padding:28px 22px 72px; }
+  .topbar { display:flex; justify-content:space-between; align-items:flex-start; gap:16px;
+    padding-bottom:20px; border-bottom:1px solid var(--line); margin-bottom:22px; }
+  h1 { font-size:22px; margin:0; letter-spacing:.4px; }
+  .subtitle { color:var(--muted); font-size:13px; margin-top:4px; }
+  .top-actions { display:flex; align-items:center; gap:10px; }
+  .badge { font-size:12px; padding:4px 12px; border-radius:999px;
+    border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .badge.real { color:var(--ok); border-color:var(--ok); }
+  .badge.mock { color:var(--warn); border-color:var(--warn); }
+  button { border:1px solid transparent; border-radius:9px; padding:9px 18px; font-size:14px;
+    font-weight:600; cursor:pointer; background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    color:#06121f; }
+  button:hover { filter:brightness(1.08); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.ghost { background:transparent; color:var(--text); border-color:var(--line); }
+  button.ghost:hover { border-color:var(--accent); color:var(--accent); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    padding:22px 24px; margin-bottom:18px; }
+  .card-head { display:flex; align-items:center; gap:12px; margin-bottom:16px; }
+  .step-no { width:30px; height:30px; flex:none; border-radius:50%; display:grid; place-items:center;
+    font-size:13px; font-weight:700; color:var(--accent); border:1px solid var(--accent); }
+  .card h2 { font-size:16px; margin:0; }
+  .card-head p { margin:2px 0 0; color:var(--muted); font-size:12px; }
+  .grow { flex:1; }
+  textarea { width:100%; min-height:140px; resize:vertical; border-radius:10px;
+    border:1px solid var(--line); background:var(--panel-2); color:var(--text);
+    padding:12px 14px; font-family:inherit; font-size:14px; line-height:1.7; }
+  textarea:focus { outline:none; border-color:var(--accent); }
+  .toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:14px; }
+  .toolbar label { color:var(--muted); font-size:13px; }
+  select { background:var(--panel-2); color:var(--text); border:1px solid var(--line);
+    border-radius:8px; padding:6px 10px; }
+  .status { color:var(--muted); font-size:13px; margin-top:10px; min-height:20px; }
+  .banner { border-radius:10px; padding:11px 14px; font-size:13px; margin-bottom:16px; }
+  .banner.error { background:rgba(255,107,107,.12); border:1px solid var(--err); color:#ffb3b3; }
+  .banner.info { background:rgba(92,200,255,.10); border:1px solid var(--accent); color:var(--accent); }
+  .section-title { font-size:12px; color:var(--accent); text-transform:uppercase;
+    letter-spacing:.8px; margin:18px 0 8px; font-weight:700; }
+  .prose { background:var(--panel-2); border:1px solid var(--line); border-radius:10px;
+    padding:12px 14px; font-size:14px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; margin-top:8px; }
+  th, td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--panel-2); color:var(--accent); font-weight:600; white-space:nowrap; }
+  td { color:var(--text); }
+  .pill { display:inline-block; font-size:11px; padding:2px 9px; border-radius:999px;
+    border:1px solid var(--line); color:var(--muted); margin-right:6px; }
+  .pill.ok { color:var(--ok); border-color:var(--ok); }
+  .pill.warn { color:var(--warn); border-color:var(--warn); }
+  .pill.err { color:var(--err); border-color:var(--err); }
+  .idea { border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin:12px 0;
+    background:var(--panel-2); }
+  .idea-head { display:flex; align-items:center; gap:10px; }
+  .idea-head label { cursor:pointer; font-weight:600; color:var(--accent); }
+  .idea-body { margin-top:10px; }
+  details { margin-top:8px; }
+  summary { cursor:pointer; color:var(--muted); font-size:13px; }
+  pre { white-space:pre-wrap; word-break:break-word; background:#0a1424; border:1px solid var(--line);
+    border-radius:9px; padding:12px; font-size:12px; max-height:360px; overflow:auto; margin:8px 0 0; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 14px; }
+  .tab { padding:6px 13px; font-size:12px; border-radius:8px; border:1px solid var(--line);
+    background:transparent; color:var(--muted); cursor:pointer; }
+  .tab.active { color:var(--accent); border-color:var(--accent); background:rgba(92,200,255,.08); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px; }
+  .kv { background:var(--panel-2); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .kv .k { color:var(--muted); font-size:11px; }
+  .kv .v { font-size:15px; font-weight:700; margin-top:2px; }
+  [hidden] { display:none !important; }
+  .muted { color:var(--muted); font-size:12px; }
+  .footer { color:var(--muted); font-size:12px; text-align:center; margin-top:26px; }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <h1>概念工程评估平台 <span class="badge" id="mode-badge">真实链路</span></h1>
-    <p>并行评估多个概念，完成后由你选择一个继续。</p>
+<div class="app">
+  <header class="topbar">
+    <div>
+      <h1>概念工程工作流</h1>
+      <div class="subtitle">一段关键理念 → Description → 5 个 Idea → 8 域并发 → 冲突校对</div>
+    </div>
+    <div class="top-actions">
+      <span id="mode" class="badge">未连接</span>
+      <button id="check-llm" class="ghost">检查 LLM</button>
+    </div>
   </header>
 
-  <section class="panel" id="multi-panel">
-    <h2>多概念编排</h2>
-    <p style="color:var(--muted);font-size:12px;margin:0 0 10px">
-      每行输入一个概念。系统并行评估全部概念，完成后由你选择一个继续。
-    </p>
-    <div class="row" style="margin-top:0;margin-bottom:10px">
-      <button id="load-presets" class="tab">载入 5 个测试用例</button>
-      <button id="llm-check" class="tab">检查 LLM 连接</button>
-      <span class="hint" id="check-status"></span>
+  <div id="global-error" class="banner error" hidden></div>
+  <div id="llm-result" class="banner info" hidden></div>
+
+  <section id="step-input" class="card">
+    <div class="card-head"><span class="step-no">0</span>
+      <div><h2>输入关键理念</h2><p>模拟 M.I.R.A. 输出。每行一句，越具体越好。</p></div>
     </div>
-    <div id="check-result" hidden style="margin-bottom:10px;font-size:12px;padding:8px 12px;border-radius:8px;background:var(--panel-2)"></div>
-    <textarea id="multi-concepts" style="min-height:150px" placeholder="每行一个概念，例如：概念A：轻量城市通勤舱…"></textarea>
-    <div class="row">
-      <button id="orch-run">并行评估全部概念</button>
-      <div class="spinner" id="orch-spinner"></div>
-      <span class="hint" id="orch-status"></span>
+    <textarea id="source-text" placeholder="例如：面向城市通勤的纯电 SUV，短前后悬与长轴距…"></textarea>
+    <div class="toolbar">
+      <button id="load-sample" class="ghost">载入示例</button>
+      <label>Idea 数量 <select id="idea-budget">
+        <option>2</option><option>3</option><option>4</option><option value="5" selected>5</option>
+        <option>6</option><option>7</option><option>8</option>
+      </select></label>
+      <button id="start">生成 Description</button>
+      <span id="input-status" class="status"></span>
     </div>
-    <div id="orch-result" hidden style="margin-top:18px">
-      <div class="label">各概念执行结果</div>
-      <table class="rules" id="orch-table" style="width:100%"></table>
-      <div class="divider"></div>
-      <div class="label">选择一个概念继续</div>
-      <table class="rules" id="orch-options-table" style="width:100%"></table>
-    </div>
-    <div class="error" id="orch-error" hidden style="margin-top:12px"></div>
   </section>
 
-  <div class="panel" style="font-size:12px;color:var(--muted);line-height:1.8">
-    <strong style="color:var(--accent)">关于数据真实性</strong><br />
-    Orchestrator / Layer Agent / Property Agent 为<strong style="color:var(--text)">真实执行</strong>：LLM 通过 .env 配置真实调用，领域由模型决定，属性评估基于真实的领域报告与保守化规则。<br />
-    Reality Check 使用<strong style="color:var(--warn)">真实规则引擎</strong>，但当前工程数值为<strong style="color:var(--warn)">演示数据</strong>（仓库不含工程模型与规则库，生产由 owner 提供）。<br />
-    因此"属性评估=信息不足、现实校验=PASS"并不矛盾：前者评架构依据，后者验工程指标。
-  </div>
+  <section id="step-desc" class="card" hidden>
+    <div class="card-head"><span class="step-no">1</span>
+      <div class="grow"><h2>Description</h2><p>整车设计文书，供领域子 Agent 直接使用。</p></div>
+      <span id="desc-badge" class="pill"></span>
+      <button id="confirm-desc">确认并生成 Idea</button>
+    </div>
+    <div id="desc-content"></div>
+    <details><summary>查看原始 JSON</summary><pre id="desc-raw"></pre></details>
+  </section>
 
-  <footer>本地标准库 HTTP 服务 · 概念工程评估演示</footer>
+  <section id="step-ideas" class="card" hidden>
+    <div class="card-head"><span class="step-no">2</span>
+      <div class="grow"><h2>Idea 候选</h2><p>任选一个进入 8 个领域工具。</p></div>
+      <button id="select-idea">用选中 Idea 继续</button>
+    </div>
+    <div id="ideas-list"></div>
+  </section>
+
+  <section id="step-layers" class="card" hidden>
+    <div class="card-head"><span class="step-no">3</span>
+      <div><h2>领域 Agent 输出</h2><p>每个领域的架构报告、结构化声明与属性交接。</p></div>
+    </div>
+    <div id="layer-tabs" class="tabs"></div>
+    <div id="layer-content"></div>
+    <details><summary>查看完整图状态</summary><pre id="layer-raw"></pre></details>
+  </section>
+
+  <section id="step-conflict" class="card" hidden>
+    <div class="card-head"><span class="step-no">4</span>
+      <div class="grow"><h2>冲突校对</h2><p>基于 conflict_rules.yaml 的逐条校核与定向回滚。</p></div>
+      <span id="conflict-badge" class="pill"></span>
+    </div>
+    <div id="conflict-summary" class="grid"></div>
+    <div id="conflict-content"></div>
+    <details><summary>查看关键规则评估</summary><pre id="conflict-raw"></pre></details>
+  </section>
+
+  <section id="step-artifacts" class="card" hidden>
+    <div class="card-head"><span class="step-no">5</span>
+      <div><h2>工件数据</h2><p>所有不可变 JSON 工件均已落盘，可人工核对。</p></div>
+    </div>
+    <div id="artifact-content"></div>
+  </section>
+
+  <div class="footer">本地标准库 HTTP 服务 · 结构化输出全部经 schema 校验</div>
 </div>
 
 <script>
-const $ = (id) => document.getElementById(id);
-const pillClass = (text) => {
-  const value = String(text || '');
-  const upper = value.toUpperCase();
-  if (upper === 'PASS') return 'ok';
-  if (/通过|充分依据|有依据/.test(value)) return 'ok';
-  if (upper === 'OPEN_CONFLICT' || upper === 'CONDITIONAL' || upper === 'UNKNOWN') return 'warn';
-  if (/信息不足|假设|有条件/.test(value)) return 'warn';
-  return 'err';
-};
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const pretty = v => JSON.stringify(v, null, 2);
+let threadId = null;
+let ideas = [];
+let currentKind = null;
 
-let orchThreadId = null;
+const SAMPLE = [
+  '面向一线城市高频短途通勤的纯电紧凑 SUV，强调短前后悬与长轴距带来的座舱空间感。',
+  '外观采用低风阻水滴形轮廓与主动进气格栅，但需保留碰撞传力通道与维修可达性。',
+  '座舱采用 2+1 布局，保留少量物理按键，关注 H30/H61 人体工学与上下车便利性。',
+  '动力为单电机后驱加可选四驱，电压平台需与电池和高压附件一致，并控制成本增量。',
+  '电池包布置在地板下，需同时满足满载离地间隙、底部防护、快充倍率与冷却能力。',
+  '电子电气采用区域控制器，预留 30% 骨干网带宽余量，并给出 L2+ 功能冗余需求。',
+  '热管理覆盖冬季续航衰减、电芯温差与前端进风面积，法规只输出检查项不输出结论。'
+].join('\n');
 
-// Five engineering-distinct concept cases for a realistic demo.
-const PRESET_CONCEPTS = [
-  '概念A：轻量城市通勤纯电轿车。面向一线城市高频短途通勤，强调低风阻水滴造型、钢铝混合车身与快充便利性；需在轻量化、碰撞安全与成本之间给出工程权衡。',
-  '概念B：七座家庭纯电 SUV。面向多孩家庭长途出行，强调三排空间、长续航与热管理稳定性；底盘需兼顾满载舒适性与高速稳定性，需评估质量与成本影响。',
-  '概念C：城市纯电性能轿跑。强调操控响应与加速性能，低重心电池包与轻量化底盘；需评估热管理、制动与轮胎成本，以及风阻与下压力的取舍。',
-  '概念D：模块化电动微车。面向城市代步与共享出行，强调低成本、可维修性与小尺寸转弯半径；需在成本、空间效率与碰撞安全之间给出工程权衡。',
-  '概念E：纯电越野皮卡。面向非铺装路面与拖挂场景，强调车架强度、可靠性与续航冗余；需评估底盘、热管理与质量成本的综合影响。',
-];
-
-function loadPresetConcepts() {
-  $('multi-concepts').value = PRESET_CONCEPTS.join('\n');
-  $('check-status').textContent = `已载入 ${PRESET_CONCEPTS.length} 个测试用例`;
+function banner(id, text, show=true) {
+  $(id).textContent = text || '';
+  $(id).hidden = !show || !text;
+}
+function pill(text, kind) {
+  return `<span class="pill ${kind || ''}">${esc(text)}</span>`;
+}
+function table(rows, cols) {
+  if (!rows || !rows.length) return '<div class="muted">（无数据）</div>';
+  const head = cols.map(c => `<th>${esc(c.label)}</th>`).join('');
+  const body = rows.map(r => '<tr>' + cols.map(c => {
+    const raw = c.get ? c.get(r) : r[c.key];
+    let value = Array.isArray(raw) ? raw.join('；') : raw;
+    if (typeof value === 'object' && value !== null) value = pretty(value);
+    return `<td>${esc(value)}</td>`;
+  }).join('') + '</tr>').join('');
+  return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
 
-async function checkLLM() {
-  $('check-status').textContent = '正在真实调用 LLM（最小请求）…';
-  $('check-result').hidden = true;
+function renderDesc(doc, kind) {
+  $('step-desc').hidden = false;
+  $('desc-raw').textContent = pretty(doc);
+  $('desc-badge').textContent = kind === 'description_confirmation' ? '等待确认' : '已确认';
+  $('desc-badge').className = 'pill ' + (kind === 'description_confirmation' ? 'warn' : 'ok');
+  $('confirm-desc').disabled = kind !== 'description_confirmation';
+  $('desc-content').innerHTML = `
+    <div class="section-title">定位</div><div class="prose">${esc(doc.positioning)}</div>
+    <div class="section-title">设计主旨</div><div class="prose">${esc(doc.design_thesis)}</div>
+    <div class="section-title">架构决策</div>
+    ${table(doc.architecture_decisions, [
+      {label:'ID',key:'decision_id'}, {label:'选择',key:'choice'},
+      {label:'依据',key:'rationale'}, {label:'权衡',key:'tradeoff'}
+    ])}
+    <div class="section-title">整车级目标</div>
+    ${table(doc.vehicle_level_targets, [
+      {label:'指标',key:'metric'}, {label:'目标',key:'target_text'},
+      {label:'基线',key:'baseline'}, {label:'单位',key:'unit'}
+    ])}
+    <div class="section-title">分域 Brief</div>
+    ${table(doc.domain_briefs, [
+      {label:'领域',key:'domain_id'}, {label:'职责',key:'scope'},
+      {label:'需决策',key:'required_decisions'}, {label:'接口',key:'interfaces'}
+    ])}
+    <div class="section-title">验证计划</div><div class="prose">${esc((doc.validation_plan || []).join('；'))}</div>`;
+}
+
+function renderIdeas(list, kind) {
+  if (!list || !list.length) return;
+  $('step-ideas').hidden = false;
+  ideas = list;
+  $('ideas-list').innerHTML = list.map((idea, i) => `
+    <div class="idea">
+      <div class="idea-head">
+        <input type="radio" name="idea" value="${esc(idea.idea_id)}" ${i===0?'checked':''} />
+        <label>${esc(idea.title)}</label>
+        <span class="pill">${esc(idea.idea_id)}</span>
+        <span class="pill warn">${esc(idea.evidence_class || 'assumption')}</span>
+      </div>
+      <div class="idea-body">
+        <div class="section-title">设计原理</div><div class="prose">${esc(idea.design_principle)}</div>
+        <details><summary>展开完整 Idea（详细描述 / 8 域关注点 / 目标 / 权衡 / 验证）</summary>
+          <div class="section-title">详细描述</div><div class="prose">${esc(idea.detailed_description)}</div>
+          <div class="section-title">领域关注点</div>
+          ${table(idea.domain_focus, [
+            {label:'领域',key:'domain_id'}, {label:'关注点',key:'focus'},
+            {label:'需决策',key:'required_decisions'}, {label:'交接',key:'handoff_expectations'}
+          ])}
+          <div class="section-title">架构决策</div>
+          ${table(idea.architecture_decisions, [
+            {label:'ID',key:'decision_id'}, {label:'选择',key:'choice'}, {label:'依据',key:'rationale'}
+          ])}
+          <div class="section-title">目标增量</div>
+          ${table(idea.target_deltas, [
+            {label:'指标',key:'metric'}, {label:'目标',key:'target_text'}, {label:'基线',key:'baseline'}
+          ])}
+          <div class="section-title">差异化 / 收益 / 权衡 / 风险 / 验证</div>
+          <div class="grid">
+            <div class="kv"><div class="k">差异化</div><div class="v">${esc((idea.differentiators||[]).join('；'))}</div></div>
+            <div class="kv"><div class="k">收益</div><div class="v">${esc((idea.benefits||[]).join('；'))}</div></div>
+            <div class="kv"><div class="k">权衡</div><div class="v">${esc((idea.tradeoffs||[]).join('；'))}</div></div>
+            <div class="kv"><div class="k">风险</div><div class="v">${esc((idea.risks||[]).join('；'))}</div></div>
+            <div class="kv"><div class="k">验证</div><div class="v">${esc((idea.validation_items||[]).join('；'))}</div></div>
+          </div>
+        </details>
+      </div>
+    </div>`).join('');
+  $('select-idea').disabled = kind !== 'idea_selection';
+}
+
+function renderLayers(trace) {
+  const results = trace && trace.tool_results ? trace.tool_results : {};
+  const domains = Object.keys(results);
+  if (!domains.length) return;
+  $('step-layers').hidden = false;
+  $('layer-raw').textContent = pretty(trace);
+  $('layer-tabs').innerHTML = domains.map((d,i) =>
+    `<button class="tab ${i===0?'active':''}" data-domain="${esc(d)}">${esc(d)}</button>`).join('');
+  const show = domain => {
+    const r = results[domain] || {};
+    const a = r.assessment || {};
+    $('layer-content').innerHTML = `
+      <div class="section-title">架构报告</div><div class="prose">${esc(a.summary || r.summary)}</div>
+      <div class="section-title">结构化声明（供规则检查）</div>
+      ${table(a.claims, [
+        {label:'Subject',key:'subject'}, {label:'Value',key:'value'}, {label:'单位',key:'unit'},
+        {label:'证据属性',key:'evidence_class'}, {label:'置信度',key:'confidence'},
+        {label:'说明',key:'statement'}
+      ])}
+      <div class="section-title">属性交接</div>
+      ${table(a.property_impacts, [
+        {label:'属性',key:'property_id'}, {label:'说明',key:'description'},
+        {label:'工程影响',key:'engineering_implications'}, {label:'置信度',key:'confidence'}
+      ])}
+      <div class="section-title">RAG 证据</div><pre>${pretty(r.rag_context || [])}</pre>`;
+    [...$('layer-tabs').children].forEach(b => b.classList.toggle('active', b.dataset.domain===domain));
+  };
+  [...$('layer-tabs').children].forEach(b => b.onclick = () => show(b.dataset.domain));
+  show(domains[0]);
+}
+
+function renderConflict(c) {
+  if (!c) return;
+  $('step-conflict').hidden = false;
+  $('conflict-raw').textContent = pretty(c.material_evaluations || []);
+  const badge = $('conflict-badge');
+  badge.textContent = `${c.decision} · 第 ${c.round} 轮`;
+  badge.className = 'pill ' + (c.decision === 'PASS' ? 'ok' : 'warn');
+  $('conflict-summary').innerHTML = Object.entries(c.summary || {}).map(([k,v]) =>
+    `<div class="kv"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join('');
+  $('conflict-content').innerHTML = `
+    <div class="section-title">冲突明细</div>
+    ${table(c.conflicts, [
+      {label:'规则',key:'rule_id'}, {label:'严重度',key:'severity'},
+      {label:'领域',key:'domains'}, {label:'主题',key:'subject'},
+      {label:'偏差',key:'deviation'}, {label:'原因',key:'why'},
+      {label:'再生',key:'regeneration'}
+    ])}
+    <div class="section-title">再生动作</div>
+    <div class="prose">${esc((c.next_actions||[]).join('；') || '无')}</div>
+    <div class="section-title">受影响 / 未受影响领域</div>
+    <div class="prose">受影响：${esc((c.affected_domains||[]).join('、') || '无')}<br/>
+    未受影响：${esc((c.unaffected_domains||[]).join('、') || '无')}</div>`;
+}
+
+function renderArtifacts(data) {
+  $('step-artifacts').hidden = false;
+  $('artifact-content').innerHTML = `
+    <div class="grid">
+      <div class="kv"><div class="k">Description</div><div class="v">${esc(data.description_ref || '-')}</div></div>
+      <div class="kv"><div class="k">选中 Idea</div><div class="v">${esc(threadId || '-')}</div></div>
+      <div class="kv"><div class="k">工件目录</div><div class="v">${esc(data.artifact_dir || '-')}</div></div>
+    </div>
+    <div class="section-title">节点状态</div><pre>${pretty(data.node_status || {})}</pre>`;
+}
+
+function syncButtons() {
+  $('confirm-desc').disabled = currentKind !== 'description_confirmation';
+  $('select-idea').disabled = currentKind !== 'idea_selection';
+}
+
+function renderState(data) {
+  currentKind = data.kind || null;
+  $('mode').textContent = data.mode === 'real' ? '真实 LLM' : 'Mock 数据';
+  $('mode').className = 'badge ' + (data.mode === 'real' ? 'real' : 'mock');
+  threadId = data.thread_id || threadId;
+  banner('global-error', data.error);
+  if (data.description) renderDesc(data.description, data.kind);
+  if (data.ideas && data.ideas.length) renderIdeas(data.ideas, data.kind);
+  if (data.layer_trace && data.layer_trace.tool_results) renderLayers(data.layer_trace);
+  if (data.conflict) renderConflict(data.conflict);
+  if (data.conflict || data.selected_idea) renderArtifacts(data);
+  $('input-status').textContent = data.kind
+    ? '等待人工操作：' + data.kind
+    : (data.conflict ? '流程已完成' : '已暂停');
+  syncButtons();
+}
+
+async function post(path, body) {
+  const res = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(body || {})});
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+
+async function start() {
+  const text = $('source-text').value.trim();
+  if (!text) { banner('global-error', '请先输入关键理念语句。'); return; }
+  $('start').disabled = true;
+  $('input-status').textContent = '正在生成 Description，真实 LLM 可能需要 1-2 分钟…';
+  try {
+    renderState(await post('/api/newflow/start', {
+      text, idea_budget: Number($('idea-budget').value)
+    }));
+  } catch (err) {
+    banner('global-error', err.message);
+    $('input-status').textContent = '生成失败';
+  } finally { $('start').disabled = false; }
+}
+
+async function resume(value) {
+  $('confirm-desc').disabled = true;
+  $('select-idea').disabled = true;
+  banner('global-error', '');
+  $('input-status').textContent = value.action === 'confirm'
+    ? '正在生成 Idea，真实 LLM 通常需要 1-2 分钟，请勿关闭页面…'
+    : '正在运行 8 个领域 Agent 与冲突校对，通常需要 2-4 分钟…';
+  try {
+    renderState(await post('/api/newflow/resume', {thread_id: threadId, resume: value}));
+  } catch (err) {
+    banner('global-error', err.message);
+    syncButtons();
+  }
+}
+
+$('load-sample').onclick = () => { $('source-text').value = SAMPLE; };
+$('start').onclick = start;
+$('confirm-desc').onclick = () => resume({action:'confirm'});
+$('select-idea').onclick = () => {
+  const chosen = document.querySelector('input[name=idea]:checked');
+  if (!chosen) { banner('global-error', '请选择一个 Idea。'); return; }
+  resume({idea_id: chosen.value});
+};
+$('check-llm').onclick = async () => {
+  $('llm-result').hidden = true;
   try {
     const res = await fetch('/api/llm-check');
     const data = await res.json();
-    const box = $('check-result');
-    box.hidden = false;
-    const color = data.ok ? 'var(--ok)' : 'var(--err)';
-    box.style.border = `1px solid ${color}`;
-    box.innerHTML =
-      `<strong style="color:${color}">${data.ok ? '连接正常' : '连接失败'}</strong>` +
-      `<div style="color:var(--muted);margin-top:4px">${data.message || ''}</div>` +
-      (data.model ? `<div style="margin-top:4px">模型：${data.model} · 耗时：${data.elapsed_sec ?? '-'}s</div>` : '') +
-      (data.base_url ? `<div style="color:var(--muted)">Base URL：${data.base_url}</div>` : '') +
-      (data.error ? `<div style="color:var(--err);margin-top:4px">${data.error}</div>` : '') +
-      (data.response ? `<div style="margin-top:4px">返回：${JSON.stringify(data.response)}</div>` : '');
-    $('check-status').textContent = data.ok ? 'LLM 连接正常' : 'LLM 连接失败';
-  } catch (err) {
-    $('check-result').hidden = false;
-    $('check-result').style.border = '1px solid var(--err)';
-    $('check-result').textContent = '检查请求失败：' + err.message;
-    $('check-status').textContent = '检查失败';
-  }
-}
-
-function statusClass(status) {
-  if (status === 'complete' || status === 'selected') return 'ok';
-  if (status === 'failed') return 'err';
-  return 'warn';
-}
-
-function statusPill(status) {
-  return `<span class="pill ${statusClass(status)}">${status || '-'}</span>`;
-}
-
-function escHtml(s) {
-  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-function renderAnalysis(analysis) {
-  if (!analysis) return '<div class="rule-reason">（无分析输出）</div>';
-  let html = '<div style="font-size:12px;line-height:1.7">';
-
-  html += '<div style="color:var(--accent);font-weight:600;margin-bottom:4px">Layer Agent · 领域架构分析</div>';
-  const layers = analysis.layers || [];
-  if (layers.length) {
-    layers.forEach((row) => {
-      html += `<div style="margin-bottom:8px"><strong>${escHtml(row.domain)}</strong> ` +
-        `[${escHtml(row.status) || '-'}]<div style="color:var(--text)">${escHtml(row.summary) || '-'}</div>` +
-        (row.evidence_refs && row.evidence_refs.length
-          ? `<div class="rule-reason">证据：${row.evidence_refs.map(escHtml).join(', ')}</div>`
-          : '') +
-        '</div>';
-    });
-  } else {
-    html += '<div class="rule-reason">（无领域输出）</div>';
-  }
-
-  const conflict = analysis.conflict || {};
-  html += '<div style="color:var(--accent);font-weight:600;margin:10px 0 4px">Conflict Check · 跨域一致性</div>';
-  if (conflict.decision) {
-    html += `<div>判定：<span class="pill ${pillClass(conflict.decision)}">${escHtml(conflict.decision)}</span>` +
-      ` · 第 ${escHtml(conflict.round ?? 0)} 轮</div>`;
-    const summary = conflict.summary || {};
-    if (Object.keys(summary).length) {
-      html += `<div class="rule-reason">${Object.entries(summary)
-        .map(([key, value]) => `${escHtml(key)}=${escHtml(value)}`).join(' · ')}</div>`;
-    }
-    if ((conflict.targets || []).length) {
-      html += `<div class="rule-reason">定向再生：${conflict.targets.map(escHtml).join(', ')}</div>`;
-    }
-  } else {
-    html += '<div class="rule-reason">（无冲突检查输出）</div>';
-  }
-
-  const prop = analysis.property || {};
-  html += '<div style="color:var(--accent);font-weight:600;margin:10px 0 4px">Property Agent · 属性评估</div>';
-  if (prop.property_id || prop.aggregation_summary) {
-    html += `<div><strong>${escHtml(prop.property_id) || 'property'}</strong> ` +
-      `<span class="pill ${pillClass(prop.rubric_result || '')}">${escHtml(prop.rubric_result) || '-'}</span></div>` +
-      `<div style="color:var(--text)">${escHtml(prop.aggregation_summary) || '-'}</div>`;
-    if (prop.target_comparison) {
-      html += `<div class="rule-reason">目标对比：${escHtml(prop.target_comparison)}</div>`;
-    }
-    (prop.properties || []).forEach((item) => {
-      html += `<div class="rule-reason">- ${escHtml(item.name)} [${escHtml(item.status)}]: ${escHtml(item.rationale)}</div>`;
-    });
-  } else {
-    html += '<div class="rule-reason">（无属性评估输出）</div>';
-  }
-
-  const reality = analysis.reality || {};
-  html += '<div style="color:var(--accent);font-weight:600;margin:10px 0 4px">Reality Check · 工程规则</div>';
-  if (reality.decision || (reality.evaluations || []).length) {
-    html += `<div>判定：<span class="pill ${pillClass(reality.decision || '')}">${escHtml(reality.decision) || '-'}</span></div>`;
-    (reality.evaluations || []).forEach((item) => {
-      html += `<div class="rule-reason">- ${escHtml(item.rule_id)} [${escHtml(item.decision)}] ` +
-        `实际=${escHtml(item.actual_value)} 阈值=${escHtml(item.threshold)} · ${escHtml(item.reason)}</div>`;
-    });
-  } else {
-    html += '<div class="rule-reason">（无规则判定输出）</div>';
-  }
-
-  return html + '</div>';
-}
-
-function toggleDetail(detailId) {
-  const el = document.getElementById(detailId);
-  if (el) el.hidden = !el.hidden;
-}
-
-// One row per concept; columns are the deterministic stage chain.
-function renderPortfolioTable(portfolio) {
-  const rows = Object.values(portfolio || {}).map((rec) => {
-    const ns = rec.node_status || {};
-    const text = (rec.text || '');
-    const short = text.slice(0, 50) + (text.length > 50 ? '…' : '');
-    const detailId = `detail-${rec.concept_id}`;
-    return '<tr>' +
-      `<td><strong>${rec.concept_id}</strong></td>` +
-      `<td title="${text.replace(/"/g, '&quot;')}">${short}</td>` +
-      `<td>${statusPill(ns.layer_agent)}</td>` +
-      `<td>${statusPill(ns.conflict_check)}</td>` +
-      `<td>${statusPill(ns.property_agent)}</td>` +
-      `<td>${statusPill(ns.reality_check)}</td>` +
-      `<td>${statusPill(rec.status)}</td>` +
-      `<td><button class="tab" onclick="toggleDetail('${detailId}')">展开分析</button></td>` +
-      '</tr>' +
-      `<tr id="${detailId}" hidden><td colspan="8">${renderAnalysis(rec.analysis)}</td></tr>`;
-  }).join('');
-  $('orch-table').innerHTML =
-    '<thead><tr><th>Concept</th><th>描述</th><th>Layer Agent</th><th>Conflict Check</th>' +
-    '<th>Property Agent</th><th>Reality Check</th><th>总体状态</th><th>分析</th></tr></thead>' +
-    `<tbody>${rows}</tbody>`;
-}
-
-function renderOrchestrator(data) {
-  orchThreadId = data.thread_id;
-  $('orch-result').hidden = false;
-  $('orch-error').hidden = true;
-  renderPortfolioTable(data.portfolio);
-
-  // One row per selectable concept; last column is the action.
-  const optRows = (data.options || []).map((opt) => {
-    const text = (opt.text || '');
-    const short = text.slice(0, 60) + (text.length > 60 ? '…' : '');
-    return '<tr>' +
-      `<td><strong>${opt.concept_id}</strong></td>` +
-      `<td title="${text.replace(/"/g, '&quot;')}">${short}</td>` +
-      `<td>${statusPill(opt.status)}</td>` +
-      `<td><button class="tab active" onclick="selectConcept('${opt.concept_id}')">选择此概念</button></td>` +
-      '</tr>';
-  }).join('');
-  $('orch-options-table').innerHTML =
-    '<thead><tr><th>Concept</th><th>描述</th><th>状态</th><th>操作</th></tr></thead>' +
-    `<tbody>${optRows}</tbody>`;
-
-  $('orch-status').textContent =
-    `完成 · 耗时 ${data.elapsed_sec}s（${data.mode}）· 全部概念已评估，请在下表选择一个`;
-}
-
-async function selectConcept(conceptId) {
-  if (!orchThreadId) return;
-  $('orch-status').textContent = `正在恢复工作流，选择 ${conceptId}…`;
-  try {
-    const res = await fetch('/api/orchestrate/select', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ thread_id: orchThreadId, concept_id: conceptId }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    $('orch-status').textContent = `已选择概念：${data.selection.concept_id} · 工作流已完成`;
-    // Re-render the table so selected/rejected states and analysis stay in sync.
-    renderPortfolioTable(data.portfolio);
-    $('orch-options-table').innerHTML =
-      '<thead><tr><th>最终选择</th><th>操作</th></tr></thead>' +
-      `<tbody><tr><td><strong>${data.selection.concept_id}</strong></td>` +
-      `<td>${data.selection.action}</td></tr></tbody>`;
-  } catch (err) {
-    $('orch-error').hidden = false;
-    $('orch-error').textContent = '选择失败：' + err.message;
-  }
-}
-
-async function runOrchestrator() {
-  const lines = $('multi-concepts').value.split('\n').map(s => s.trim()).filter(Boolean);
-  if (!lines.length) { alert('请至少输入一个概念'); return; }
-  $('orch-run').disabled = true;
-  $('orch-spinner').style.display = 'inline-block';
-  $('orch-status').textContent = `正在并行评估 ${lines.length} 个概念…（真实 LLM 需 60–180 秒）`;
-  $('orch-error').hidden = true;
-  try {
-    const res = await fetch('/api/orchestrate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ concepts: lines }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    renderOrchestrator(data);
-  } catch (err) {
-    $('orch-error').hidden = false;
-    $('orch-error').textContent = '编排失败：' + err.message;
-    $('orch-status').textContent = '失败';
-  } finally {
-    $('orch-run').disabled = false;
-    $('orch-spinner').style.display = 'none';
-  }
-}
-
-async function initMode() {
-  try {
-    const res = await fetch('/api/orchestrator/info');
-    const data = await res.json();
-    if (data.mock) $('mode-badge').textContent = 'Mock 模式（离线）';
-  } catch (_) { /* keep default badge */ }
-}
-
-$('orch-run').addEventListener('click', runOrchestrator);
-$('load-presets').addEventListener('click', loadPresetConcepts);
-$('llm-check').addEventListener('click', checkLLM);
-initMode();
+    banner('llm-result', data.ok
+      ? `LLM 连接正常：${data.model || 'mock'} · ${data.message || ''}`
+      : `LLM 连接失败：${data.error || data.message || ''}`, true);
+  } catch (err) { banner('llm-result', '检查失败：' + err.message, true); }
+};
 </script>
 </body>
 </html>

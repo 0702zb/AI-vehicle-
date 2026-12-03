@@ -209,7 +209,7 @@ async def test_second_invalid_response_is_rejected_without_a_second_repair() -> 
         ]
     )
 
-    with pytest.raises(AgentBackendValidationError, match="after the allowed repair"):
+    with pytest.raises(AgentBackendValidationError, match=r"after 1 repair\(s\)"):
         await executor_for(provider).execute(
             agent_id="mira",
             agent_version="1.2.0",
@@ -220,9 +220,10 @@ async def test_second_invalid_response_is_rejected_without_a_second_repair() -> 
     assert len(provider.requests) == 2
 
 
-def test_agent_definition_cannot_configure_multiple_schema_repairs() -> None:
-    with pytest.raises(ValidationError, match="less than or equal to 1"):
-        definition(max_schema_repairs=2)
+def test_agent_definition_cannot_configure_more_than_three_schema_repairs() -> None:
+    assert definition(max_schema_repairs=3).max_schema_repairs == 3
+    with pytest.raises(ValidationError, match="less than or equal to 3"):
+        definition(max_schema_repairs=4)
 
 
 @pytest.mark.asyncio
@@ -297,7 +298,7 @@ async def test_model_pass_status_cannot_become_formal_or_agent_status() -> None:
         ]
     )
 
-    with pytest.raises(AgentBackendValidationError, match="after the allowed repair"):
+    with pytest.raises(AgentBackendValidationError, match=r"after 1 repair\(s\)"):
         await executor_for(provider).execute(
             agent_id="mira",
             agent_version="1.2.0",

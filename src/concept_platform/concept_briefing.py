@@ -56,7 +56,7 @@ class DesignDecision(BaseModel):
     choice: str = Field(min_length=40)
     rationale: str = Field(min_length=60)
     tradeoff: str = Field(min_length=40)
-    rejected_alternatives: tuple[str, ...] = Field(default_factory=tuple, min_length=1)
+    rejected_alternatives: tuple[str, ...] = Field(default_factory=tuple)
     evidence_class: EvidenceClass
     source_ids: tuple[str, ...] = Field(default_factory=tuple)
 
@@ -78,9 +78,9 @@ class DomainBrief(BaseModel):
 
     domain_id: str = Field(min_length=1)
     scope: str = Field(min_length=40)
-    required_decisions: tuple[str, ...] = Field(default_factory=tuple, min_length=1)
-    interfaces: tuple[str, ...] = Field(default_factory=tuple, min_length=1)
-    constraints: tuple[str, ...] = Field(default_factory=tuple, min_length=1)
+    required_decisions: tuple[str, ...] = Field(default_factory=tuple)
+    interfaces: tuple[str, ...] = Field(default_factory=tuple)
+    constraints: tuple[str, ...] = Field(default_factory=tuple)
     evidence_class: EvidenceClass
 
 
@@ -109,8 +109,8 @@ class DomainFocus(BaseModel):
 
     domain_id: str = Field(min_length=1)
     focus: str = Field(min_length=40)
-    required_decisions: tuple[str, ...] = Field(default_factory=tuple, min_length=1)
-    handoff_expectations: tuple[str, ...] = Field(default_factory=tuple, min_length=1)
+    required_decisions: tuple[str, ...] = Field(default_factory=tuple)
+    handoff_expectations: tuple[str, ...] = Field(default_factory=tuple)
 
 
 class Idea(BaseModel):
@@ -125,11 +125,11 @@ class Idea(BaseModel):
     architecture_decisions: tuple[DesignDecision, ...] = Field(default_factory=tuple, min_length=2)
     domain_focus: tuple[DomainFocus, ...] = Field(default_factory=tuple, min_length=3)
     target_deltas: tuple[VehicleTarget, ...] = Field(default_factory=tuple, min_length=2)
-    differentiators: tuple[str, ...] = Field(default_factory=tuple, min_length=2)
-    benefits: tuple[str, ...] = Field(default_factory=tuple, min_length=1)
-    tradeoffs: tuple[str, ...] = Field(default_factory=tuple, min_length=1)
-    risks: tuple[str, ...] = Field(default_factory=tuple, min_length=1)
-    validation_items: tuple[str, ...] = Field(default_factory=tuple, min_length=1)
+    differentiators: tuple[str, ...] = Field(default_factory=tuple)
+    benefits: tuple[str, ...] = Field(default_factory=tuple)
+    tradeoffs: tuple[str, ...] = Field(default_factory=tuple)
+    risks: tuple[str, ...] = Field(default_factory=tuple)
+    validation_items: tuple[str, ...] = Field(default_factory=tuple)
     evidence_refs: tuple[EvidenceReference, ...] = Field(default_factory=tuple)
     model_refs: tuple[ModelReference, ...] = Field(default_factory=tuple)
 
@@ -183,12 +183,105 @@ def _source_ids(proposal: ConceptDescription | IdeaProposal) -> set[str]:
     return result
 
 
-def _validate_source_ids(
+def _sanitize_source_ids(
     proposal: ConceptDescription | IdeaProposal, allowed_evidence: Mapping[str, str]
-) -> None:
-    unknown = _source_ids(proposal) - set(allowed_evidence)
-    if unknown:
-        raise ValueError("Front-stage document cites evidence outside the frozen manifest.")
+) -> tuple[ConceptDescription | IdeaProposal, tuple[str, ...]]:
+    """Drop fabricated citations; keep the assumption text itself usable."""
+
+    allowed = set(allowed_evidence)
+    dropped = tuple(sorted(_source_ids(proposal) - allowed))
+    if not dropped:
+        return proposal, ()
+
+    def clean(item):
+        kept = tuple(value for value in item.source_ids if value in allowed)
+        return item.model_copy(update={"source_ids": kept})
+
+    if isinstance(proposal, ConceptDescription):
+        cleaned = proposal.model_copy(
+            update={
+                "architecture_decisions": tuple(clean(item) for item in proposal.architecture_decisions),
+                "vehicle_level_targets": tuple(clean(item) for item in proposal.vehicle_level_targets),
+            }
+        )
+        return cleaned, dropped
+
+    ideas = []
+    for idea in proposal.ideas:
+        ideas.append(
+            idea.model_copy(
+                update={
+                    "architecture_decisions": tuple(clean(item) for item in idea.architecture_decisions),
+                    "target_deltas": tuple(clean(item) for item in idea.target_deltas),
+                }
+            )
+        )
+    return proposal.model_copy(update={"ideas": tuple(ideas)}), dropped
+
+
+def _fill(value: tuple[str, ...], default: str) -> tuple[str, ...]:
+    return value or (default,)
+
+
+def _normalize_front_stage(
+    proposal: ConceptDescription | IdeaProposal,
+) -> ConceptDescription | IdeaProposal:
+    """Fill optional lists so weak LLM output remains usable and auditable."""
+
+    if isinstance(proposal, ConceptDescription):
+        decisions = tuple(
+            item.model_copy(
+                update={"rejected_alternatives": _fill(item.rejected_alternatives, "无备选方案说明。")}
+            )
+            for item in proposal.architecture_decisions
+        )
+        briefs = tuple(
+            item.model_copy(
+                update={
+                    "required_decisions": _fill(item.required_decisions, "由本域报告给出关键决策。"),
+                    "interfaces": _fill(item.interfaces, "声明与其他领域的接口需求。"),
+                    "constraints": _fill(item.constraints, "不输出未经验证的工程结果。"),
+                }
+            )
+            for item in proposal.domain_briefs
+        )
+        return proposal.model_copy(
+            update={"architecture_decisions": decisions, "domain_briefs": briefs}
+        )
+
+    ideas = []
+    for idea in proposal.ideas:
+        decisions = tuple(
+            item.model_copy(
+                update={"rejected_alternatives": _fill(item.rejected_alternatives, "无备选方案说明。")}
+            )
+            for item in idea.architecture_decisions
+        )
+        focus = tuple(
+            item.model_copy(
+                update={
+                    "required_decisions": _fill(item.required_decisions, "由本域报告给出关键决策。"),
+                    "handoff_expectations": _fill(
+                        item.handoff_expectations, "提供一个方向性的属性影响。"
+                    ),
+                }
+            )
+            for item in idea.domain_focus
+        )
+        ideas.append(
+            idea.model_copy(
+                update={
+                    "architecture_decisions": decisions,
+                    "domain_focus": focus,
+                    "differentiators": _fill(idea.differentiators, "待领域工具验证。"),
+                    "benefits": _fill(idea.benefits, "待领域工具验证。"),
+                    "tradeoffs": _fill(idea.tradeoffs, "待领域工具验证。"),
+                    "risks": _fill(idea.risks, "待领域工具验证。"),
+                    "validation_items": _fill(idea.validation_items, "运行注册工程验证工具。"),
+                }
+            )
+        )
+    return proposal.model_copy(update={"ideas": tuple(ideas)})
 
 
 @dataclass(frozen=True)
@@ -246,7 +339,9 @@ class DescriptionService:
         if not isinstance(result.proposal, ConceptDescription):
             raise TypeError("Description AgentDefinition must use ConceptDescription output.")
 
-        _validate_source_ids(result.proposal, allowed)
+        proposal, dropped = _sanitize_source_ids(result.proposal, allowed)
+        proposal = _normalize_front_stage(proposal)
+        assert isinstance(proposal, ConceptDescription)
         payload: dict[str, Any] = {
             "artifact_kind": "concept_description",
             "run_id": state["run_id"],
@@ -255,7 +350,8 @@ class DescriptionService:
             "brief_version": state["brief_version"],
             "context_manifest_hash": state["context_manifest_hash"],
             "source_text": source_text,
-            "document": result.proposal.model_dump(mode="json"),
+            "dropped_source_ids": list(dropped),
+            "document": proposal.model_dump(mode="json"),
             "agent_version": result.agent_version,
             "prompt_template_version": result.prompt_template_version,
             "provider_id": result.provider_id,
@@ -342,11 +438,13 @@ class IdeaService:
             raise ValueError("Idea output does not match the frozen description version.")
         if len(result.proposal.ideas) > self._idea_budget:
             raise ValueError("Idea agent exceeded the server-owned idea budget.")
-        _validate_source_ids(result.proposal, allowed)
-        self._validate_idea_refs(result.proposal)
+        proposal, dropped = _sanitize_source_ids(result.proposal, allowed)
+        proposal = _normalize_front_stage(proposal)
+        assert isinstance(proposal, IdeaProposal)
+        proposal, dropped_refs = self._validate_idea_refs(proposal)
 
         idea_refs: list[str] = []
-        for idea in result.proposal.ideas:
+        for idea in proposal.ideas:
             payload: dict[str, Any] = {
                 "artifact_kind": "idea",
                 "run_id": state["run_id"],
@@ -356,6 +454,8 @@ class IdeaService:
                 "context_manifest_hash": state["context_manifest_hash"],
                 "description_ref": description_ref,
                 "description_version": description["description_version"],
+                "dropped_source_ids": list(dropped),
+                "dropped_nested_refs": dropped_refs,
                 "idea": idea.model_dump(mode="json"),
                 "agent_version": result.agent_version,
                 "prompt_template_version": result.prompt_template_version,
@@ -394,7 +494,7 @@ class IdeaService:
         return payload
 
     @staticmethod
-    def _validate_idea_refs(proposal: IdeaProposal) -> None:
+    def _validate_idea_refs(proposal: IdeaProposal) -> tuple[IdeaProposal, int]:
         top_level = {
             (ref.evidence_id, ref.version, ref.context_manifest_hash)
             for ref in proposal.evidence_refs
@@ -403,16 +503,27 @@ class IdeaService:
             (ref.model_id, ref.version, ref.context_manifest_hash) for ref in proposal.model_refs
         }
         seen: set[str] = set()
+        cleaned: list[Idea] = []
+        dropped = 0
         for idea in proposal.ideas:
             if idea.idea_id in seen:
                 raise ValueError("Idea agent returned duplicate idea IDs.")
             seen.add(idea.idea_id)
-            for ref in idea.evidence_refs:
-                if (ref.evidence_id, ref.version, ref.context_manifest_hash) not in top_level:
-                    raise ValueError("Nested idea evidence is absent from the proposal allowlist.")
-            for ref in idea.model_refs:
-                if (ref.model_id, ref.version, ref.context_manifest_hash) not in top_models:
-                    raise ValueError("Nested idea model reference is absent from the allowlist.")
+            evidence = tuple(
+                ref
+                for ref in idea.evidence_refs
+                if (ref.evidence_id, ref.version, ref.context_manifest_hash) in top_level
+            )
+            models = tuple(
+                ref
+                for ref in idea.model_refs
+                if (ref.model_id, ref.version, ref.context_manifest_hash) in top_models
+            )
+            dropped += len(idea.evidence_refs) - len(evidence) + len(idea.model_refs) - len(models)
+            cleaned.append(
+                idea.model_copy(update={"evidence_refs": evidence, "model_refs": models})
+            )
+        return proposal.model_copy(update={"ideas": tuple(cleaned)}), dropped
 
 
 def make_description_node(service: DescriptionService):
