@@ -1,19 +1,24 @@
-# Layer Agent: eight domain tools, one standard
+# Layer Agent: five design domains plus the E/E foundation, one standard
 
-This repository has exactly one domain standard: the eight tool agents in
-`src/concept_platform/layer_agents.py` plus the rule catalog in
+This repository has exactly one domain standard: five design-domain tool agents
+(`body`, `powertrain`, `cabin`, `chassis`, `adas`) plus the `ee` cross-domain
+foundation tool in `src/concept_platform/layer_agents.py`, and the rule catalog in
 `docs/agent-knowledge/conflict_rules.yaml`.
 
 | Domain tool | Responsibility |
 | --- | --- |
 | `body` | Body structure, closures, exterior and aerodynamics |
+| `powertrain` | E-motor, transmission, battery, HV architecture, charging and thermal management |
+| `cabin` | Occupant package, HMI and cabin comfort |
 | `chassis` | Suspension, steering, braking and vehicle dynamics |
-| `energy` | Battery, HV architecture, charging and energy management |
-| `interior` | Occupant package, HMI and cabin comfort |
-| `drive` | E-motor, transmission and traction performance |
-| `ee` | E/E architecture, network and software |
-| `thermal` | Cooling circuits and thermal management |
 | `adas` | Automated-driving functions, sensors and redundancy |
+| `ee` | Cross-domain foundation: E/E architecture, network and software; not one of the five design domains |
+
+The eight engineering knowledge packs under `docs/agent-knowledge` remain the
+source material; their ownership is folded into the merged domains
+(`04-propulsion`, `05-energy-charging` and `07-thermal` -> `powertrain`;
+`02-cabin-ux` -> `cabin`; `06-ee-software` -> `ee`). `00-conflict-protocol` is
+shared by every tool.
 
 `engineering_knowledge.DOMAIN_PACKS`, `domain_knowledge.DOMAIN_DETAILS`,
 `PROPERTY_RUBRICS`, the conflict rules, the prompt tests and the smoke test all use
@@ -25,12 +30,33 @@ this same word list. No second domain taxonomy is maintained in parallel.
 orchestrator
   -> layer_agent
        Layer Router (once)
-       -> concurrent body/chassis/... tool calls
+       -> dependency waves: body+ee -> cabin -> powertrain -> chassis -> adas
+          (wave-internal concurrency; downstream tools receive upstream_handoffs)
        -> LayerAssessment(status, property_impacts, claims)
   -> conflict_check
        claims + conflict_rules.yaml -> PASS | REGENERATE | OPEN_CONFLICT
   -> property_agent -> reality_check -> user_review -> expert_review -> paper
 ```
+
+- `plan_tool_waves` orders requested tools by `HANDOFF_DEPS`; a duplicated tool
+  call is ignored (recorded as `duplicate_tool_calls`) and an unknown tool stays
+  in the first wave and fails as `unknown_tool`. An upstream the router did not
+  select is projected away, so a consumer never deadlocks on a domain that will
+  not run this round.
+- `build_handoff` reduces an upstream report to a status plus up to 24 claims
+  (truncation is reported) and its property impacts. The prose `summary` is never
+  handed over: it invites consumers to quote a sentence as a measured value.
+- A consumer may cite a handed-over fact only as `upstream:<upstream subject>`
+  with the identical value. The backend rejects fabricated citations, rewritten
+  numbers and direct foreign-domain subjects, and the tool result becomes
+  `BLOCKED` with `reason = handoff_contract_violation`.
+- Only one hop is citable: claims that already carry the `upstream:` prefix are
+  not re-exported, so `upstream:upstream:...` is impossible.
+- A failed upstream still hands over a status-only entry, so its consumers must
+  answer `blocked`/`unknown` instead of seeing nothing.
+- The handoff ledger is frozen in `coverage.layer_handoff_ledger`; during a
+  targeted regeneration, domains that did not re-run are taken from the frozen
+  ledger (`frozen_handoffs`) instead of being re-executed.
 
 - `REGENERATE` returns directly to `layer_agent`. The Router is not called again;
   only the domains named by `conflict_targets` run.
@@ -51,8 +77,18 @@ orchestrator
 
 - A tool proposal is a `LayerAssessment`. `claims` are checkable statements with
   `subject = <domain>.<snake_case_key>`, value, unit, baseline and evidence class.
+  Merged `powertrain` claims keep subsystem prefixes:
+  `powertrain.drive_*`, `powertrain.energy_*`, `powertrain.thermal_*`.
 - The conflict engine is a typed AST interpreter with an allowlisted function set;
   it never executes YAML text as Python.
+- Each domain tool's system prompt embeds a rule-input contract derived from the
+  titled core rules (`core_rule_inputs_by_domain`): exact subject names, unit or
+  boolean type, and single numeric values. Ranges, `null` and prose are not
+  checkable evidence; `null` claim values are dropped before evaluation, so the
+  rule stays `UNKNOWN` with its missing inputs.
+- `PASS` with zero verified rules is shown as "未校核（无有效输入）" in the UI;
+  `PASS` only means no rule violation was detected, never that evidence was
+  complete.
 - Model proposals use `ProposalStatus` (`supported`, `assumption`, `unknown`,
   `blocked`). `PASS`/`FAIL` belong to deterministic checks, not model output.
 - `conflict_check` writes: `conflict_report_ref`, `conflict_decision`,
@@ -74,4 +110,7 @@ orchestrator
 `tests/test_workflow_smoke.py` covers the full description -> idea -> layer ->
 conflict -> property flow, including one targeted regeneration. `tests/test_rule_checks.py`
 covers the YAML engine, conflict reports and on-demand property/rule checks.
-`tests/test_layer_prompts.py` guards the prompt contract for all eight domains.
+`tests/test_layer_prompts.py` guards the prompt contract for all six tools, and
+`tests/test_layer_handoffs.py` guards the wave scheduler and handoff validation
+(fabricated, rewritten and foreign-domain references, one-hop relay, status-only
+handoffs).

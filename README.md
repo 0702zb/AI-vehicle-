@@ -6,10 +6,18 @@ This repository contains orchestration software only. Engineering models, valida
 
 ## Layer Agent standard (2026-12-02, v0.2)
 
-There is one domain standard: eight LLM domain tools (`body`, `chassis`, `energy`,
-`interior`, `drive`, `ee`, `thermal`, `adas`) behind the shared `AgentExecutor`.
-The Layer Router runs once per initial Layer Agent call, the selected tools run
-concurrently, and each tool returns a `LayerAssessment` with structured `claims`.
+There is one domain standard: five design-domain LLM tools (`body`, `powertrain`,
+`cabin`, `chassis`, `adas`) plus the `ee` cross-domain foundation behind the shared
+`AgentExecutor`. `powertrain` merges propulsion, battery/energy and thermal scope;
+`ee` is not counted as one of the five design domains and covers zonal architecture,
+compute, network, OTA and redundancy.
+The Layer Router runs once per initial Layer Agent call. Selected tools are ordered
+into dependency waves (`body`/`ee` → `cabin` → `powertrain` → `chassis` → `adas`);
+tools in one wave run concurrently, and each downstream wave receives structured
+`upstream_handoffs` built from earlier claims. Each tool returns a `LayerAssessment`
+with structured `claims`; citing an upstream fact requires a claim whose subject is
+`upstream:<upstream subject>` with the identical value, and the backend rejects
+fabricated, rewritten or foreign-domain references, turning the tool `BLOCKED`.
 `conflict_check` evaluates those claims against
 `docs/agent-knowledge/conflict_rules.yaml` with an AST allowlist (no `eval`),
 writes a rule-level report, and sends only the implicated domains back for a
@@ -30,8 +38,8 @@ same layer → conflict → property → reality chain for each concept.
 - All model-backed work uses the shared `AgentExecutor`, versioned Pydantic `AgentDefinition`, and provider-neutral async adapter contract. Missing model registrations return `BLOCKED`; proposal schemas cannot produce `PASS` or `FAIL` statuses.
 - M.I.R.A. draft and frozen Brief bodies are immutable content-addressed artifacts. Clarification and confirmation resume through LangGraph interrupts; state stores only the artifact references and version hashes.
 - Front-stage `description_agent` and `idea_agent` produce detailed, individually versioned vehicle-design artifacts. Description confirmation and idea selection are LangGraph interrupts; the selected idea brief is passed verbatim to the layer fan-out. The Orchestrator starts the `layer_agent → conflict_check → property_agent → reality_check` chain; `REGENERATE` loops directly back to `layer_agent`, while `FAIL`/`BLOCKED` returns to the Orchestrator.
-- The graph reserves a deterministic `conflict_check` node after the layer fan-out and a `user_review` stage with on-demand `property_check`/`rule_check` routes. Domain tool calls inside `layer_agent` run concurrently and are reduced to one node status in deterministic tool-call order.
-- All eight domain tools and eight property rubrics are registered. `conflict_rules.yaml` is evaluated by a typed, allowlisted AST interpreter (no `eval`); every rule produces a detailed evaluation with inputs, deviation, reason and regeneration, and the conflict report is a content-addressed artifact.
+- The graph reserves a deterministic `conflict_check` node after the layer fan-out and a `user_review` stage with on-demand `property_check`/`rule_check` routes. Domain tool calls inside `layer_agent` run in dependency waves with wave-internal concurrency; the handoff ledger is frozen in coverage so targeted regeneration reuses upstream facts without re-running them, and tool statuses reduce to one node status in deterministic tool-call order.
+- All five design-domain tools plus the E/E foundation, and eight property rubrics, are registered. `conflict_rules.yaml` is evaluated by a typed, allowlisted AST interpreter (no `eval`); every rule produces a detailed evaluation with inputs, deviation, reason and regeneration, and the conflict report is a content-addressed artifact.
 - Outbox events have stable idempotency keys, and worker claims are fenced by monotonic lease tokens. Celery is configured with only the three selected queues; automatic task retries are disabled so Outbox fencing owns retry semantics. Audit events reject update/delete/truncate.
 - Engineering Core accepts only registered typed model adapters. Its numerical results are immutable object-store artifacts; the graph and queues carry identifiers. Engineering requests are Outbox events and resumed only after the fenced completion is persisted.
 - Reality Check loads approved, snapshot-bound rules filtered by project, market, vehicle family, effective date, and permissions. Its typed operators have no dynamic expression evaluation; hard failures dominate and missing inputs remain `UNKNOWN`.
@@ -79,5 +87,5 @@ The suite covers graph node/edge snapshots, fixed state keys and statuses, M.I.R
 9. Concept Paper and issuance recheck
 10. Acceptance matrix and dev/prod separation
 11. Detailed description/idea artifacts with confirmation and selection interrupts
-12. Concurrent layer fan-out with conflict-check and user-review slots
-13. Eight domain tools, eight property rubrics and YAML-driven conflict/rule checking
+12. Dependency-wave layer fan-out with a validated upstream-handoff contract, conflict-check and user-review slots
+13. Five design-domain tools plus the E/E foundation, eight property rubrics and YAML-driven conflict/rule checking

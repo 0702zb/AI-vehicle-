@@ -127,6 +127,16 @@ def _print_ideas(artifacts: list[dict[str, Any]]) -> None:
 
 
 def _print_layers(trace: dict[str, Any]) -> None:
+    if trace.get("handoff_waves"):
+        _json(
+            "STEP 3 - LAYER WAVES",
+            {
+                "handoff_waves": trace.get("handoff_waves"),
+                "frozen_handoffs": trace.get("frozen_handoffs"),
+                "duplicate_tool_calls": trace.get("duplicate_tool_calls"),
+                "truncated_handoffs": trace.get("truncated_handoffs"),
+            },
+        )
     for domain, result in (trace.get("tool_results") or {}).items():
         _json(
             f"STEP 3 - LAYER [{domain}]",
@@ -195,15 +205,15 @@ async def run(auto: bool) -> None:
         idea_budget=5,
     )
 
+    # Wave order: body+ee, cabin, powertrain, chassis, adas. The router is not
+    # called again on regeneration; body and chassis are re-run in that order.
+    wave_order = ("body", "ee", "cabin", "powertrain", "chassis", "adas")
     layer_responses = [
         ProviderResponse(structured_output=router_output(), model_version="mock-v1")
     ]
     layer_responses.extend(
         ProviderResponse(structured_output=domain_output(domain), model_version="mock-v1")
-        for domain in DOMAINS
-    )
-    layer_responses.append(
-        ProviderResponse(structured_output=router_output(), model_version="mock-v1")
+        for domain in wave_order
     )
     layer_responses.append(
         ProviderResponse(structured_output=domain_output("body", 2900), model_version="mock-v1")

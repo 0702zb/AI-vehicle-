@@ -52,7 +52,7 @@ def _load_dotenv(path: Path) -> None:
 
 _load_dotenv(Path(__file__).parent / ".env")
 
-DEDICATED_API_KEY = os.environ.get("DEDICATED_API_KEY", "")
+DEDICATED_API_KEY = os.environ.get("AccessKey") or os.environ.get("DEDICATED_API_KEY", "")
 DEDICATED_BASE_URL = os.environ.get("DEDICATED_BASE_URL", "")
 DEDICATED_MODEL_ID = os.environ.get("DEDICATED_MODEL_ID", "layer-model")
 DEDICATED_PROPERTY_MODEL_ID = os.environ.get(

@@ -147,6 +147,7 @@ class IdeaInput(AgentInput):
     description_version: str = Field(min_length=1)
     description: dict[str, Any]
     idea_budget: int = Field(default=4, ge=2, le=8)
+    idea_batch: dict[str, Any] | None = None
 
 
 def briefing_context(

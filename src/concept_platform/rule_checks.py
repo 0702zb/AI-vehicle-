@@ -28,6 +28,7 @@ DEFAULT_RULE_FILE = (
 MAX_REGENERATION_ROUNDS = 3
 LAYER_DOMAINS = frozenset(DOMAIN_PACKS)
 PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+TEMPLATE_FIELD_RE = re.compile(r"\{([^{}]+)\}")
 
 
 class MissingInput(Exception):
@@ -44,11 +45,15 @@ class RuleSpec(BaseModel):
     severity: str = Field(min_length=1)
     domains: tuple[str, ...]
     subject: str = Field(min_length=1)
+    title: str = ""
+    rationale: str = ""
     expression: str = Field(min_length=1)
     inputs: tuple[str, ...] = ()
     params: dict[str, Any] = Field(default_factory=dict)
     standard_ref: str = ""
     reason_template: str = ""
+    pass_template: str = ""
+    unknown_hint: str = ""
     regeneration: dict[str, str] = Field(default_factory=dict)
 
     @classmethod
@@ -62,11 +67,15 @@ class RuleSpec(BaseModel):
             severity=str(raw.get("severity", "MINOR")),
             domains=tuple(raw.get("domains") or ()),
             subject=str(raw.get("subject", "")),
+            title=str(raw.get("title", "")),
+            rationale=str(raw.get("rationale", "")),
             expression=" ".join(str(check["expr"]).split()),
             inputs=tuple(check.get("inputs") or ()),
             params={key: value for key, value in check.items() if key != "expr"},
             standard_ref=str(raw.get("standard_ref", "")),
             reason_template=str(raw.get("reason_template", "")),
+            pass_template=str(raw.get("pass_template", "")),
+            unknown_hint=str(raw.get("unknown_hint", "")),
             regeneration={
                 str(key): str(value)
                 for key, value in (raw.get("regeneration") or {}).items()
@@ -83,6 +92,8 @@ class RuleEvaluationDetail(BaseModel):
     severity: str
     domains: tuple[str, ...]
     subject: str
+    title: str = ""
+    rationale: str = ""
     decision: str
     expression: str
     inputs: dict[str, Any] = Field(default_factory=dict)
@@ -92,6 +103,7 @@ class RuleEvaluationDetail(BaseModel):
     deviation_unit: str | None = None
     standard_ref: str
     reason: str
+    reason_code: str = ""
     reason_template: str
     regeneration: dict[str, str] = Field(default_factory=dict)
 
@@ -306,6 +318,52 @@ def _unit_for(key: str) -> str | None:
     return None
 
 
+def _render_template(template: str, values: Mapping[str, Any]) -> str:
+    """Render ``{domain.subject}`` placeholders that ``str.format`` cannot resolve.
+
+    ``str.format`` splits ``{body.wheelbase_mm}`` into an attribute access on
+    ``body``, so every dotted template silently fell back to a machine token.
+    Substituting whole keys keeps the reason text authored in the YAML.
+    """
+
+    def replace(match: re.Match[str]) -> str:
+        key = match.group(1)
+        if key not in values:
+            raise KeyError(key)
+        return str(values[key])
+
+    return TEMPLATE_FIELD_RE.sub(replace, template)
+
+
+def _format_inputs(input_values: Mapping[str, Any]) -> str:
+    parts: list[str] = []
+    for key, value in input_values.items():
+        unit = _unit_for(key)
+        parts.append(f"{key}={value}" + (f" {unit}" if unit else ""))
+    return "，".join(parts) if parts else "无可用输入"
+
+
+def _default_pass_reason(rule: RuleSpec, input_values: Mapping[str, Any]) -> str:
+    basis = f"依据：{rule.standard_ref}" if rule.standard_ref else f"规则：{rule.subject}"
+    return f"校核通过：{_format_inputs(input_values)} 满足规则关系；{basis}。"
+
+
+def _default_fail_reason(rule: RuleSpec, input_values: Mapping[str, Any]) -> str:
+    basis = f"依据：{rule.standard_ref}" if rule.standard_ref else f"规则：{rule.subject}"
+    return f"校核不通过：{_format_inputs(input_values)} 不满足规则关系；{basis}。"
+
+
+def _unknown_reason(rule: RuleSpec, missing: Sequence[str], reason_code: str) -> str:
+    if missing:
+        hint = (
+            f"；{rule.unknown_hint}"
+            if rule.unknown_hint
+            else f"；本条归入 {rule.category}，等待输入补齐后复评"
+        )
+        return "缺少输入：" + ", ".join(missing) + hint + "。"
+    return f"无法判定：{reason_code}。"
+
+
 class ConflictRuleEngine:
     """Deterministic evaluator for the YAML rule catalog."""
 
@@ -335,13 +393,17 @@ class ConflictRuleEngine:
             "cls": _class_values(self._data, vehicle_class),
             "variant": _variant_values(self._data, variant),
         }
+        for key, value in values["cls"].items():
+            values.setdefault(f"cls.{key}", value)
         for claim in claims:
             subject = str(claim.get("subject", ""))
             if not subject:
                 continue
             domain = str(claim.get("domain") or claim.get("layer_id") or "")
             key = subject if "." in subject or not domain else f"{domain}.{subject}"
-            values[key] = claim.get("value")
+            if claim.get("value") is None:
+                continue
+            values[key] = claim["value"]
         for key, value in (premises or {}).items():
             values[f"premise.{key}"] = value
         for key, value in values.get("variant", {}).items():
@@ -381,17 +443,21 @@ class ConflictRuleEngine:
             expression = expression.replace("true", "True").replace("false", "False")
             missing: tuple[str, ...] = ()
             decision = "UNKNOWN"
-            reason = ""
+            reason_code = ""
             try:
                 tree = ast.parse(expression, mode="eval")
                 result = _evaluate_node(tree, values)
                 decision = "PASS" if result else "FAIL"
-                reason = "rule_relation_holds" if result else "rule_relation_violated"
+                reason_code = "rule_relation_holds" if result else "rule_relation_violated"
             except MissingInput as exc:
-                missing = (exc.name,)
-                reason = f"missing_input:{exc.name}"
+                missing = tuple(
+                    dict.fromkeys(
+                        [name for name in rule.inputs if name not in values] + [exc.name]
+                    )
+                )
+                reason_code = f"missing_input:{exc.name}"
             except (SyntaxError, ValueError, TypeError, ZeroDivisionError) as exc:
-                reason = f"rule_evaluation_error:{type(exc).__name__}"
+                reason_code = f"rule_evaluation_error:{type(exc).__name__}"
 
             input_values = {
                 name: values.get(name) for name in rule.inputs if name in values
@@ -404,18 +470,35 @@ class ConflictRuleEngine:
                 "delta_mm": deviation,
                 "delta": deviation,
             }
-            try:
-                detail_reason = (
-                    rule.reason_template.format(**format_values) if reason == "rule_relation_violated" else reason
-                )
-            except (KeyError, IndexError, ValueError):
-                detail_reason = reason
+            if decision == "PASS":
+                try:
+                    detail_reason = (
+                        _render_template(rule.pass_template, format_values)
+                        if rule.pass_template
+                        else _default_pass_reason(rule, input_values)
+                    )
+                except (KeyError, IndexError, ValueError):
+                    detail_reason = _default_pass_reason(rule, input_values)
+            elif decision == "FAIL":
+                try:
+                    detail_reason = (
+                        _render_template(rule.reason_template, format_values)
+                        if rule.reason_template
+                        else _default_fail_reason(rule, input_values)
+                    )
+                except (KeyError, IndexError, ValueError):
+                    detail_reason = _default_fail_reason(rule, input_values)
+            else:
+                detail_reason = _unknown_reason(rule, missing, reason_code)
+
             evaluation = RuleEvaluationDetail(
                 rule_id=rule.id,
                 category=rule.category,
                 severity=rule.severity,
                 domains=rule.domains,
                 subject=rule.subject,
+                title=rule.title,
+                rationale=rule.rationale,
                 decision=decision,
                 expression=rule.expression,
                 inputs=input_values,
@@ -429,6 +512,7 @@ class ConflictRuleEngine:
                 deviation_unit=unit,
                 standard_ref=rule.standard_ref,
                 reason=detail_reason,
+                reason_code=reason_code,
                 reason_template=rule.reason_template,
                 regeneration=rule.regeneration,
             )
@@ -499,6 +583,29 @@ class ConflictRuleEngine:
             unaffected_domains=tuple(domain for domain in all_domains if domain not in affected),
             evaluated_claims=dict(values),
         )
+
+
+def core_rule_inputs_by_domain(
+    data: Mapping[str, Any] | None = None,
+) -> dict[str, tuple[str, ...]]:
+    """Subjects that titled (core) rules expect each domain to declare."""
+
+    if data is None:
+        loaded = yaml.safe_load(DEFAULT_RULE_FILE.read_text(encoding="utf-8"))
+        data = loaded if isinstance(loaded, Mapping) else {}
+    result: dict[str, list[str]] = {}
+    for raw in data.get("rules") or ():
+        if not isinstance(raw, Mapping) or not raw.get("title"):
+            continue
+        check = raw.get("check") or {}
+        for name in check.get("inputs") or ():
+            domain = str(name).partition(".")[0]
+            if domain not in LAYER_DOMAINS:
+                continue
+            bucket = result.setdefault(domain, [])
+            if name not in bucket:
+                bucket.append(str(name))
+    return {domain: tuple(names) for domain, names in result.items()}
 
 
 def collect_claims(state: RunState) -> list[dict[str, Any]]:

@@ -17,7 +17,7 @@ from concept_platform.concept_briefing import RetrievedEvidence
 MANIFEST = "sha256:demo-new-flow"
 PROJECT = "demo-project"
 CONCEPT = "demo-concept"
-DOMAINS = ("body", "interior", "chassis", "drive", "energy", "ee", "thermal", "adas")
+DOMAINS = ("body", "powertrain", "cabin", "chassis", "adas", "ee")
 
 MIRA_SENTENCES = (
     "面向一线城市高频短途通勤的纯电紧凑 SUV，强调短前后悬与长轴距带来的座舱空间感。"
@@ -186,7 +186,7 @@ class StubRAG:
                 version="v1",
                 context_manifest_hash=self.manifest_hash,
                 text="电池包厚度与满载离地间隙的共同约束。",
-                domain="energy",
+                domain="powertrain",
             ),
         )
 
@@ -210,17 +210,15 @@ def domain_output(domain: str, wheelbase: int | None = None) -> dict[str, Any]:
         claims.append(layer_claim(domain, "body.cd", 0.26))
     elif domain == "chassis":
         claims.append(layer_claim(domain, "chassis.wheelbase_mm", wheelbase or 2800))
-    elif domain == "energy":
-        claims.append(layer_claim(domain, "energy.nominal_voltage_v", 400))
-        claims.append(layer_claim(domain, "energy.pack_mass_kg", 500))
-    elif domain == "drive":
-        claims.append(layer_claim(domain, "drive.nominal_voltage_v", 400))
+    elif domain == "powertrain":
+        claims.append(layer_claim(domain, "powertrain.energy_nominal_voltage_v", 400))
+        claims.append(layer_claim(domain, "powertrain.drive_nominal_voltage_v", 400))
+        claims.append(layer_claim(domain, "powertrain.thermal_hv_compressor_voltage_v", 400))
+        claims.append(layer_claim(domain, "powertrain.energy_pack_mass_kg", 500))
     elif domain == "ee":
         claims.append(layer_claim(domain, "ee.obc_output_v", 400))
-    elif domain == "thermal":
-        claims.append(layer_claim(domain, "thermal.hv_compressor_voltage_v", 400))
-    elif domain == "interior":
-        claims.append(layer_claim(domain, "interior.h30_mm", 300))
+    elif domain == "cabin":
+        claims.append(layer_claim(domain, "cabin.h30_mm", 300))
     elif domain == "adas":
         claims.append(layer_claim(domain, "adas.automation_level", "L2"))
     return {
@@ -249,7 +247,7 @@ def domain_output(domain: str, wheelbase: int | None = None) -> dict[str, Any]:
 def router_output() -> dict[str, Any]:
     return {
         **base_proposal(),
-        "reasoning": "The concept touches every registered domain, so all eight tools are called.",
+        "reasoning": "The concept touches every registered domain, so all six tools are called.",
         "tool_calls": [
             {"tool_name": domain, "arguments": {"focus": f"{domain} architecture and tradeoff"}}
             for domain in DOMAINS

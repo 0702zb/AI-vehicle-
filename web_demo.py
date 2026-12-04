@@ -109,15 +109,15 @@ def _newflow_mock_overrides(store, manifest: str, idea_budget: int):
         agent_id=IDEA_AGENT_ID, agent_version="idea-v1",
         idea_budget=idea_budget,
     )
+    # Wave order: body+ee, cabin, powertrain, chassis, adas. The router is not
+    # called again on regeneration; body and chassis are re-run in that order.
+    wave_order = ("body", "ee", "cabin", "powertrain", "chassis", "adas")
     responses = [ProviderResponse(structured_output=scoped(router_output()), model_version="mock-v1")]
     responses.extend(
         ProviderResponse(
             structured_output=scoped(domain_output(domain)), model_version="mock-v1"
         )
-        for domain in DOMAINS
-    )
-    responses.append(
-        ProviderResponse(structured_output=scoped(router_output()), model_version="mock-v1")
+        for domain in wave_order
     )
     responses.append(
         ProviderResponse(
@@ -181,6 +181,33 @@ async def _newflow_payload(result: dict[str, Any], session: dict[str, Any]) -> d
             ideas.append(loaded)
     conflict = await load(coverage.get("conflict_report_ref"))
     conflict_report = conflict.get("report") if conflict else None
+    unknown_evaluations = [
+        item
+        for item in (conflict_report or {}).get("evaluations", ())
+        if item.get("decision") == "UNKNOWN"
+    ]
+    missing_all = sorted({
+        name
+        for item in unknown_evaluations
+        for name in item.get("missing_inputs") or ()
+    })
+    missing_by_domain: dict[str, int] = {}
+    for name in missing_all:
+        prefix = name.partition(".")[0]
+        missing_by_domain[prefix] = missing_by_domain.get(prefix, 0) + 1
+
+    from concept_platform.rule_checks import core_rule_inputs_by_domain
+
+    required_subjects = {
+        name for names in core_rule_inputs_by_domain().values() for name in names
+    }
+    claimed_values = set((conflict_report or {}).get("evaluated_claims") or {})
+    layer_trace = coverage.get("layer_agent_trace") or {}
+    claims_read = sum(
+        len((tool_result.get("assessment") or {}).get("claims") or ())
+        for tool_result in (layer_trace.get("tool_results") or {}).values()
+        if isinstance(tool_result, dict)
+    )
     interrupts = result.get("__interrupt__") or ()
     interrupt_value = interrupts[0].value if interrupts else None
     return {
@@ -209,10 +236,28 @@ async def _newflow_payload(result: dict[str, Any], session: dict[str, Any]) -> d
                 "summary": conflict_report.get("summary"),
                 "next_actions": conflict_report.get("next_actions"),
                 "affected_domains": conflict_report.get("affected_domains"),
+                "unaffected_domains": conflict_report.get("unaffected_domains"),
                 "conflicts": conflict_report.get("conflicts"),
                 "material_evaluations": [
                     item for item in conflict_report.get("evaluations", ())
                     if item.get("decision") != "UNKNOWN"
+                ],
+                "unknown_count": (conflict_report.get("summary") or {}).get(
+                    "UNKNOWN", len(unknown_evaluations)
+                ),
+                "claims_read": claims_read,
+                "rule_inputs_required": len(required_subjects),
+                "rule_inputs_hit": len(required_subjects & claimed_values),
+                "missing_inputs": missing_all[:8],
+                "missing_by_domain": missing_by_domain,
+                "sample_unknowns": [
+                    {
+                        "rule_id": item.get("rule_id"),
+                        "title": item.get("title") or item.get("subject"),
+                        "reason": item.get("reason"),
+                        "missing_inputs": list(item.get("missing_inputs") or ())[:3],
+                    }
+                    for item in unknown_evaluations[:6]
                 ],
             }
             if conflict_report
@@ -335,7 +380,9 @@ def _build_orchestrator():
         )
 
         base = _default_state()
-        layer_node = create_layer_agent_node(adapter=_layer_adapter())
+        layer_node = create_layer_agent_node(
+            adapter=_layer_adapter(), claim_contract_repair=True
+        )
         prop_node = create_property_agent_node(adapter=_property_adapter(), property_id="mass")
         reality_node = build_demo_reality_check_node()
         conflict_node = make_conflict_check_node(
@@ -460,7 +507,7 @@ class DemoHandler(BaseHTTPRequestHandler):
                 system_instruction='只输出一个 JSON 对象：{"status":"ok"}。不要输出其他内容。',
                 task_input={"check": "connectivity"}, task_context={},
                 output_schema={"type": "object", "properties": {"status": {"type": "string"}}},
-                tool_allowlist=(), token_budget=30,
+                tool_allowlist=(), token_budget=512,
             )
             async def call_with_retry(attempts: int = 3):
                 last = None

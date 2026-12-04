@@ -51,7 +51,7 @@ MIRA_SENTENCES = (
     "热管理需覆盖冬季续航衰减、电芯温差与前端进风面积，法规只输出检查项不输出合规结论。"
 )
 
-DOMAINS = ("body", "interior", "chassis", "drive", "energy", "ee", "thermal", "adas")
+DOMAINS = ("body", "powertrain", "cabin", "chassis", "adas", "ee")
 
 
 def base_proposal() -> dict[str, Any]:
@@ -124,8 +124,8 @@ def one_idea(idea_id: str) -> dict[str, Any]:
         "design_principle": "Package and crash path are co-optimized before styling " + "i" * 60,
         "detailed_description": (
             "This idea combines a short front/rear overhang, long wheelbase and a "
-            "floor battery pack. It defines body, cabin, chassis, drive, energy, EE, "
-            "thermal and ADAS interfaces explicitly. " + "e" * 220
+            "floor battery pack. It defines body, cabin, chassis, powertrain, "
+            "EE and ADAS interfaces explicitly. " + "e" * 220
         ),
         "architecture_decisions": [design_decision("I1"), design_decision("I2")],
         "domain_focus": [
@@ -217,7 +217,7 @@ class StubRAG:
                 version="v1",
                 context_manifest_hash=MANIFEST,
                 text="电池包厚度与满载离地间隙的共同约束。",
-                domain="energy",
+                domain="powertrain",
             ),
         )
 
@@ -241,17 +241,15 @@ def domain_output(domain: str, wheelbase: int | None = None) -> dict[str, Any]:
         claims.append(layer_claim(domain, "body.cd", 0.26))
     elif domain == "chassis":
         claims.append(layer_claim(domain, "chassis.wheelbase_mm", wheelbase or 2800))
-    elif domain == "energy":
-        claims.append(layer_claim(domain, "energy.nominal_voltage_v", 400))
-        claims.append(layer_claim(domain, "energy.pack_mass_kg", 500))
-    elif domain == "drive":
-        claims.append(layer_claim(domain, "drive.nominal_voltage_v", 400))
+    elif domain == "powertrain":
+        claims.append(layer_claim(domain, "powertrain.energy_nominal_voltage_v", 400))
+        claims.append(layer_claim(domain, "powertrain.drive_nominal_voltage_v", 400))
+        claims.append(layer_claim(domain, "powertrain.thermal_hv_compressor_voltage_v", 400))
+        claims.append(layer_claim(domain, "powertrain.energy_pack_mass_kg", 500))
     elif domain == "ee":
         claims.append(layer_claim(domain, "ee.obc_output_v", 400))
-    elif domain == "thermal":
-        claims.append(layer_claim(domain, "thermal.hv_compressor_voltage_v", 400))
-    elif domain == "interior":
-        claims.append(layer_claim(domain, "interior.h30_mm", 300))
+    elif domain == "cabin":
+        claims.append(layer_claim(domain, "cabin.h30_mm", 300))
     elif domain == "adas":
         claims.append(layer_claim(domain, "adas.automation_level", "L2"))
     return {
@@ -280,7 +278,7 @@ def domain_output(domain: str, wheelbase: int | None = None) -> dict[str, Any]:
 def router_output() -> dict[str, Any]:
     return {
         **base_proposal(),
-        "reasoning": "The concept touches every registered domain, so all eight tools are called.",
+        "reasoning": "The concept touches every registered domain, so all six tools are called.",
         "tool_calls": [
             {"tool_name": domain, "arguments": {"focus": f"{domain} architecture and tradeoff"}}
             for domain in DOMAINS
@@ -315,10 +313,14 @@ async def test_full_front_to_conflict_flow_is_smooth(tmp_path) -> None:
         idea_budget=2,
     )
 
+    # The router selects all six tools; the platform runs them in handoff waves:
+    # body+ee, then cabin, powertrain, chassis and adas. Regeneration runs body
+    # before chassis because chassis consumes body's handoff.
+    wave_order = ("body", "ee", "cabin", "powertrain", "chassis", "adas")
     layer_responses = [ProviderResponse(structured_output=router_output(), model_version="mock-v1")]
     layer_responses.extend(
         ProviderResponse(structured_output=domain_output(domain), model_version="mock-v1")
-        for domain in DOMAINS
+        for domain in wave_order
     )
     layer_responses.append(
         ProviderResponse(structured_output=domain_output("body", 2900), model_version="mock-v1")
@@ -367,7 +369,7 @@ async def test_full_front_to_conflict_flow_is_smooth(tmp_path) -> None:
     document = description_artifact["document"]
     assert rag.calls == 1
     assert len(document["architecture_decisions"]) == 2
-    assert len(document["domain_briefs"]) == 8
+    assert len(document["domain_briefs"]) == 6
     assert len(document["positioning"]) > 80
     assert len(document["design_thesis"]) > 120
     assert document["positioning"] != document["design_thesis"]
@@ -377,7 +379,7 @@ async def test_full_front_to_conflict_flow_is_smooth(tmp_path) -> None:
     assert resumed["__interrupt__"][0].value["kind"] == "idea_selection"
     idea_ref = resumed["coverage"]["idea_refs"][0]
     idea = (await store.get_json(idea_ref))["idea"]
-    assert len(idea["domain_focus"]) == 8
+    assert len(idea["domain_focus"]) == 6
     assert {item["domain_id"] for item in idea["domain_focus"]} == set(DOMAINS)
     assert len(idea["detailed_description"]) > 200
     assert len(idea["architecture_decisions"]) == 2
@@ -401,9 +403,70 @@ async def test_full_front_to_conflict_flow_is_smooth(tmp_path) -> None:
     assert {item["tool_name"] for item in trace["tool_calls"]} == {"body", "chassis"}
     assert set(trace["regeneration_targets"]) == {"body", "chassis"}
     assert trace["revision_round"] == 1
+    assert trace["handoff_waves"] == [["body"], ["chassis"]]
+    assert trace["frozen_handoffs"] == ["adas", "cabin", "ee", "powertrain"]
+    assert trace["duplicate_tool_calls"] == []
+    assert set(final["coverage"]["layer_handoff_ledger"]) == set(DOMAINS)
     assert set(final["coverage"]["layer_agent_assessments"]) == set(DOMAINS)
 
     report = await store.get_json(final["coverage"]["conflict_report_ref"])
     evaluations = report["report"]["evaluations"]
     wheelbase = next(item for item in evaluations if item["rule_id"] == "RULE-PKG-114")
     assert wheelbase["decision"] == "PASS"
+
+
+@pytest.mark.asyncio
+async def test_missing_rule_subjects_trigger_one_contract_repair() -> None:
+    repaired = domain_output("body")
+    repaired["claims"].extend(
+        [
+            layer_claim("body", "body.underbody_length_mm", 4300),
+            layer_claim("body", "body.underbody_width_mm", 1600),
+            layer_claim("body", "body.wheel_arch_clearance_mm", 120),
+        ]
+    )
+    adapter = MockProvider(
+        [
+            ProviderResponse(
+                structured_output={
+                    **base_proposal(),
+                    "reasoning": "Only body is needed for this probe.",
+                    "tool_calls": [
+                        {"tool_name": "body", "arguments": {"focus": "package"}}
+                    ],
+                },
+                model_version="mock-v1",
+            ),
+            ProviderResponse(structured_output=domain_output("body"), model_version="mock-v1"),
+            ProviderResponse(structured_output=repaired, model_version="mock-v1"),
+        ]
+    )
+    node = create_layer_agent_node(
+        adapter=adapter, model_version="mock-v1", claim_contract_repair=True
+    )
+    state: RunState = {
+        "run_id": "repair-run",
+        "brief_version": "brief-v1",
+        "context_manifest_hash": MANIFEST,
+        "node_status": {},
+        "coverage": {
+            "project_id": PROJECT,
+            "concept_id": CONCEPT,
+            "selected_concept": "A concept that needs a body package study.",
+        },
+        "result_ids": [],
+        "approval_version": None,
+        "pending_writes": [],
+    }
+
+    result = await node(state)
+    assert result["node_status"]["layer_agent"] is NodeStatus.ASSUMPTION
+    body = result["coverage"]["layer_agent_trace"]["tool_results"]["body"]
+    assert body["missing_rule_inputs"] == []
+    subjects = {claim["subject"] for claim in body["assessment"]["claims"]}
+    assert {
+        "body.wheelbase_mm",
+        "body.underbody_length_mm",
+        "body.underbody_width_mm",
+        "body.wheel_arch_clearance_mm",
+    } <= subjects

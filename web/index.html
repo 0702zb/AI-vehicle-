@@ -91,7 +91,7 @@
   <header class="topbar">
     <div>
       <h1>概念工程工作流</h1>
-      <div class="subtitle">一段关键理念 → Description → 5 个 Idea → 8 域并发 → 冲突校对</div>
+      <div class="subtitle">一段关键理念 → Description → 5 个 Idea → 5 域 + E/E 底座分波推进（上游交接）→ 冲突校对</div>
     </div>
     <div class="top-actions">
       <span id="mode" class="badge">未连接</span>
@@ -130,7 +130,7 @@
 
   <section id="step-ideas" class="card" hidden>
     <div class="card-head"><span class="step-no">2</span>
-      <div class="grow"><h2>Idea 候选</h2><p>任选一个进入 8 个领域工具。</p></div>
+      <div class="grow"><h2>Idea 候选</h2><p>任选一个进入 5 域 + E/E 底座工具。</p></div>
       <button id="select-idea">用选中 Idea 继续</button>
     </div>
     <div id="ideas-list"></div>
@@ -243,7 +243,7 @@ function renderIdeas(list, kind) {
       </div>
       <div class="idea-body">
         <div class="section-title">设计原理</div><div class="prose">${esc(idea.design_principle)}</div>
-        <details><summary>展开完整 Idea（详细描述 / 8 域关注点 / 目标 / 权衡 / 验证）</summary>
+        <details><summary>展开完整 Idea（详细描述 / 5 域 + E/E 关注点 / 目标 / 权衡 / 验证）</summary>
           <div class="section-title">详细描述</div><div class="prose">${esc(idea.detailed_description)}</div>
           <div class="section-title">领域关注点</div>
           ${table(idea.domain_focus, [
@@ -306,13 +306,55 @@ function renderLayers(trace) {
 function renderConflict(c) {
   if (!c) return;
   $('step-conflict').hidden = false;
-  $('conflict-raw').textContent = pretty(c.material_evaluations || []);
+  const evals = (c.material_evaluations || []).map(e => ({
+    ...e,
+    title: e.title || e.subject,
+    decisionLabel: ({PASS:'通过', FAIL:'失败', UNKNOWN:'未知'})[e.decision] || e.decision
+  }));
+  $('conflict-raw').textContent = pretty({
+    evaluations: evals, summary: c.summary, missing_inputs: c.missing_inputs || []
+  });
   const badge = $('conflict-badge');
-  badge.textContent = `${c.decision} · 第 ${c.round} 轮`;
-  badge.className = 'pill ' + (c.decision === 'PASS' ? 'ok' : 'warn');
-  $('conflict-summary').innerHTML = Object.entries(c.summary || {}).map(([k,v]) =>
-    `<div class="kv"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join('');
+  const summary = c.summary || {};
+  const unverified = c.decision === 'PASS' && Number(summary.PASS || 0) === 0;
+  const decisionText = unverified
+    ? '未校核（无有效输入）'
+    : (({PASS:'通过', REGENERATE:'需定向再生',
+        OPEN_CONFLICT:'存在未决冲突', BLOCKED:'无法校核'})[c.decision] || c.decision);
+  badge.textContent = `${decisionText} · 第 ${c.round} 轮`;
+  badge.className = 'pill ' + (c.decision === 'PASS' && !unverified ? 'ok' : 'warn');
+  const labelMap = {PASS:'通过', FAIL:'失败', UNKNOWN:'未判定', BLOCKER:'阻断级', MAJOR:'主要级'};
+  $('conflict-summary').innerHTML = Object.entries(summary).map(([k,v]) =>
+    `<div class="kv"><div class="k">${esc(labelMap[k] || k)}</div><div class="v">${esc(v)}</div></div>`).join('');
+  const missingDomains = Object.entries(c.missing_by_domain || {})
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `${k} ${v} 项`).join('、');
+  const readNote = c.claims_read == null ? '' :
+    `已读取 ${Number(c.claims_read)} 条领域声明，命中规则输入主体 ` +
+    `${Number(c.rule_inputs_hit || 0)}/${Number(c.rule_inputs_required || 0)}；`;
+  const unknownNote = readNote + `未判定 ${esc(c.unknown_count ?? 0)} 条` +
+    (missingDomains ? `；缺少输入按领域：${esc(missingDomains)}` : '') +
+    (c.missing_inputs && c.missing_inputs.length
+      ? `；示例：${esc(c.missing_inputs.join('、'))}` : '');
+  const unknownSamples = (c.sample_unknowns || []).map(u => ({
+    ...u, title: u.title || '', decisionLabel: '未判定'
+  }));
+  const materialBlock = evals.length
+    ? table(evals, [
+        {label:'规则',key:'rule_id'}, {label:'名称',key:'title'},
+        {label:'严重度',key:'severity'}, {label:'判定',key:'decisionLabel'},
+        {label:'理由',key:'reason'}
+      ])
+    : '<div class="prose">本轮没有任何规则完成校核（通过 0 条、失败 0 条），因此不能视为“通过”。以下为未判定原因示例。</div>';
   $('conflict-content').innerHTML = `
+    <div class="section-title">逐条校核结果（通过 / 失败理由）</div>
+    ${materialBlock}
+    ${unknownSamples.length ? `
+    <div class="section-title">未判定示例（缺少哪些输入）</div>
+    ${table(unknownSamples, [
+      {label:'规则',key:'rule_id'}, {label:'名称',key:'title'},
+      {label:'缺少输入',key:'missing_inputs'}, {label:'理由',key:'reason'}
+    ])}` : ''}
     <div class="section-title">冲突明细</div>
     ${table(c.conflicts, [
       {label:'规则',key:'rule_id'}, {label:'严重度',key:'severity'},
@@ -324,7 +366,8 @@ function renderConflict(c) {
     <div class="prose">${esc((c.next_actions||[]).join('；') || '无')}</div>
     <div class="section-title">受影响 / 未受影响领域</div>
     <div class="prose">受影响：${esc((c.affected_domains||[]).join('、') || '无')}<br/>
-    未受影响：${esc((c.unaffected_domains||[]).join('、') || '无')}</div>`;
+    未受影响：${esc((c.unaffected_domains||[]).join('、') || '无')}<br/>
+    ${unknownNote}</div>`;
 }
 
 function renderArtifacts(data) {
@@ -372,7 +415,7 @@ async function start() {
   const text = $('source-text').value.trim();
   if (!text) { banner('global-error', '请先输入关键理念语句。'); return; }
   $('start').disabled = true;
-  $('input-status').textContent = '正在生成 Description，真实 LLM 可能需要 1-2 分钟…';
+  $('input-status').textContent = '正在生成 Description，真实 LLM 可能需要数分钟…';
   try {
     renderState(await post('/api/newflow/start', {
       text, idea_budget: Number($('idea-budget').value)
@@ -388,8 +431,8 @@ async function resume(value) {
   $('select-idea').disabled = true;
   banner('global-error', '');
   $('input-status').textContent = value.action === 'confirm'
-    ? '正在生成 Idea，真实 LLM 通常需要 1-2 分钟，请勿关闭页面…'
-    : '正在运行 8 个领域 Agent 与冲突校对，通常需要 2-4 分钟…';
+    ? '正在生成 Idea，真实 LLM 可能需要数分钟，请勿关闭页面…'
+    : '正在运行 5 域 + E/E 底座 Agent 与冲突校对，可能需要数分钟…';
   try {
     renderState(await post('/api/newflow/resume', {thread_id: threadId, resume: value}));
   } catch (err) {

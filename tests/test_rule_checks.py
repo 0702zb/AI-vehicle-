@@ -9,6 +9,7 @@ from concept_platform.rule_checks import (
     ConflictRuleEngine,
     ConflictCheckService,
     RuleCheckService,
+    core_rule_inputs_by_domain,
     make_conflict_check_node,
     make_rule_check_node,
 )
@@ -80,9 +81,60 @@ def test_catalog_loads_all_rules_and_detects_wheelbase_conflict() -> None:
     assert wheelbase.decision == "FAIL"
     assert wheelbase.severity == "MAJOR"
     assert wheelbase.deviation == 100
+    assert "车身轴距 2900 mm 与底盘轴距 2800 mm 不一致" in wheelbase.reason
+    assert wheelbase.reason_code == "rule_relation_violated"
     assert any(item.rule_id == "RULE-PKG-114" for item in outcome.conflicts)
     assert "rerun:chassis" in outcome.next_actions
     assert outcome.decision == "REGENERATE"
+
+
+def test_pass_and_unknown_reasons_are_readable() -> None:
+    engine = ConflictRuleEngine.from_file()
+    claims = [
+        claim("body", "body.wheelbase_mm", 2900),
+        claim("chassis", "chassis.wheelbase_mm", 2900),
+        claim("powertrain", "powertrain.drive_nominal_voltage_v", 400),
+        claim("powertrain", "powertrain.energy_nominal_voltage_v", 400),
+        claim("powertrain", "powertrain.thermal_hv_compressor_voltage_v", 400),
+        claim("ee", "ee.obc_output_v", 800),
+    ]
+    outcome = engine.evaluate(claims)
+
+    wheelbase = next(item for item in outcome.evaluations if item.rule_id == "RULE-PKG-114")
+    assert wheelbase.decision == "PASS"
+    assert wheelbase.title == "轴距一致性"
+    assert "轴距一致" in wheelbase.reason
+    assert wheelbase.reason_code == "rule_relation_holds"
+
+    voltage = next(item for item in outcome.evaluations if item.rule_id == "RULE-PWR-402")
+    assert voltage.decision == "FAIL"
+    assert "电压平台不一致" in voltage.reason
+
+    envelope = next(item for item in outcome.evaluations if item.rule_id == "RULE-PKG-101")
+    assert envelope.decision == "UNKNOWN"
+    assert "缺少输入" in envelope.reason
+    assert "powertrain.energy_pack_length_mm" in envelope.reason
+    assert envelope.missing_inputs
+
+
+def test_non_core_rules_get_generic_pass_reason_and_class_defaults_resolve() -> None:
+    engine = ConflictRuleEngine.from_file()
+    claims = [
+        claim("chassis", "chassis.tire_outer_y_mm", 1800),
+        claim("body", "body.fender_outer_y_mm", 1900),
+        claim("cabin", "cabin.h30_mm", 300),
+        claim("powertrain", "powertrain.energy_pack_top_vs_floor_delta_mm", 20),
+    ]
+    outcome = engine.evaluate(claims, premises={"floor_rise_budget_mm": 30})
+
+    fender = next(item for item in outcome.evaluations if item.rule_id == "RULE-PKG-113")
+    assert fender.decision == "PASS"
+    assert "校核通过" in fender.reason
+    assert "chassis.tire_outer_y_mm=1800 mm" in fender.reason
+
+    h30 = next(item for item in outcome.evaluations if item.rule_id == "RULE-PKG-201")
+    assert h30.decision == "PASS"
+    assert "H30 300 mm 处于车型级别带内" in h30.reason
 
 
 @pytest.mark.asyncio
@@ -113,6 +165,13 @@ async def test_conflict_check_node_writes_detailed_report(tmp_path) -> None:
     assert conflict["claims"]["body.wheelbase_mm"]["value"] == 2900
     assert conflict["required_relation"]
     assert conflict["standard_ref"]
+    wheelbase = next(
+        item
+        for item in report["report"]["evaluations"]
+        if item["rule_id"] == "RULE-PKG-114"
+    )
+    assert wheelbase["title"] == "轴距一致性"
+    assert "车身轴距 2900 mm 与底盘轴距 2800 mm 不一致" in wheelbase["reason"]
 
 
 @pytest.mark.asyncio
@@ -176,3 +235,36 @@ async def test_property_check_node_aggregates_all_eight_rubrics(tmp_path) -> Non
         for record in report["report"]["records"]
     )
     assert report["report"]["records"][0]["evaluation_dimensions"]
+
+
+def test_core_rule_inputs_by_domain_follows_rule_catalog() -> None:
+    mapping = core_rule_inputs_by_domain()
+
+    assert "body.wheelbase_mm" in mapping["body"]
+    assert "chassis.wheelbase_mm" in mapping["chassis"]
+    assert "powertrain.energy_pack_length_mm" in mapping["powertrain"]
+    assert "cabin.h30_mm" in mapping["cabin"]
+    assert "adas.automation_level" in mapping["adas"]
+    assert "ee.obc_output_v" in mapping["ee"]
+    external = {
+        "premise.min_ground_clearance_mm_gvw",
+        "mass.gvw_kg",
+        "tool.range_km",
+    }
+    declared = {name for names in mapping.values() for name in names}
+    assert not (external & declared)
+
+
+def test_null_claim_value_counts_as_missing_input() -> None:
+    outcome = ConflictRuleEngine.from_file().evaluate(
+        [
+            claim("powertrain", "energy_pack_mass_kg", None),
+            claim("mass", "battery_mass_contribution_kg", 620.0),
+        ]
+    )
+    evaluation = next(
+        item for item in outcome.evaluations if item.rule_id == "RULE-FACT-101"
+    )
+
+    assert evaluation.decision == "UNKNOWN"
+    assert "powertrain.energy_pack_mass_kg" in evaluation.missing_inputs

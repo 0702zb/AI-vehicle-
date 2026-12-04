@@ -1,11 +1,35 @@
 # ============================================================================
-# conflict_rules.yaml — 跨域冲突规则表 v1.0 (2026-12-01)
-# 用法：编排器 conflict_check 节点加载；claim 路径为 Claim Extractor 的规范字段名。
-# 语义：BLOCKER/MAJOR 触发定向再生；MINOR 可仲裁放行；INFO 仅审计。
+# conflict_rules.yaml — 跨域冲突规则表 v1.2 (2026-12-04)
+# 用法：编排器 conflict_check / rule_check 节点加载；claim 路径为
+#       <domain>.<snake_case_key>，与 LayerAssessment.claims[].subject 一致。
+#
+# 判定语义：
+#   PASS     关系成立，输入齐全，数值在容差内。输出可读理由（pass_template）。
+#   FAIL     输入齐全但关系不成立。输出 reason_template 渲染的失败理由 + 偏差。
+#   UNKNOWN  表达式所需输入缺失/不可解析；按 on_missing_default 归类，等待补齐复评。
+#   严重度：BLOCKER/MAJOR 触发定向再生（REGENERATE）；MINOR 仅记录；
+#           INFO 与 C8_TRADEOFF_UNRESOLVED 进入 OPEN_CONFLICT 供人工仲裁。
+#
+# 规则字段（可选字段用于可读性，不影响判定）：
+#   title            规则中文名，前端逐条结果显示。
+#   rationale        为何这条规则重要（工程依据一句话）。
+#   check.expr       AST 白名单表达式；{name} 由 tolerances/check 参数替换。
+#   check.inputs     表达式引用的事实路径，用于缺失输入报告与理由渲染。
+#   standard_ref     判定依据（标准/经验值/单一事实所有者）。
+#   reason_template  FAIL 理由；支持 {domain.subject} 占位符。
+#   pass_template    PASS 理由；支持 {domain.subject} 占位符。
+#   unknown_hint     UNKNOWN 时提示需要补齐哪些输入。
+#   regeneration     定向再生指令：域名 -> 对该域的具体要求。
+#
+# 核心规则（首批详细化，覆盖安全/法规/总布置/高压平台/质量与续航主线）：
+#   RULE-PKG-101/102/111/114/201, RULE-FACT-101, RULE-PWR-301/401/402,
+#   RULE-INT-311/701, RULE-VEH-801/803/811
+# 其余规则保留完整表达式与失败理由，PASS/UNKNOWN 使用引擎通用理由渲染。
+#
 # 注意：本文件是规则规格，不是工程计算模型；数值为概念阶段检查阈值。
 # ============================================================================
-version: "1.0"
-updated: "2026-12-01"
+version: "1.2"
+updated: "2026-12-04"
 schema:
   claim_path: "claims.<domain>.<key>"
   premise_path: "premise.<key>"
@@ -59,95 +83,107 @@ vehicle_class_defaults:
 rules:
 
   # --------------------------------------------------------------------------
-  # body <-> energy
+  # body <-> powertrain (energy)
   # --------------------------------------------------------------------------
   - id: RULE-PKG-101
     category: C2_PACKAGE_INTERFERENCE
     severity: BLOCKER
-    domains: [body, energy]
+    domains: [body, powertrain]
     subject: battery_pack_envelope_fit
+    title: 电池包包络与地板下空间
+    rationale: 电池包必须放入车身地板下可用包络并保留静态装配间隙，否则总布置方案不成立。
+    pass_template: "包络匹配：包体 {powertrain.energy_pack_length_mm}/{powertrain.energy_pack_width_mm} mm 装入地板下 {body.underbody_length_mm}/{body.underbody_width_mm} mm，四周间隙 ≥8 mm"
+    unknown_hint: 需能量域包体长宽与车身地板下可用长宽
     check:
-      expr: "energy.pack_length_mm + 2*{gap} <= body.underbody_length_mm
-             and energy.pack_width_mm + 2*{gap} <= body.underbody_width_mm"
-      inputs: [energy.pack_length_mm, energy.pack_width_mm, body.underbody_length_mm, body.underbody_width_mm]
+      expr: "powertrain.energy_pack_length_mm + 2*{gap} <= body.underbody_length_mm
+             and powertrain.energy_pack_width_mm + 2*{gap} <= body.underbody_width_mm"
+      inputs: [powertrain.energy_pack_length_mm, powertrain.energy_pack_width_mm, body.underbody_length_mm, body.underbody_width_mm]
       gap_mm: 8
     standard_ref: "包络间隙经验值（静态 >=8 mm）"
-    reason_template: "电池包长/宽 {energy.pack_length_mm}/{energy.pack_width_mm} mm 放入车身地板下空间 {body.underbody_length_mm}/{body.underbody_width_mm} mm 间隙不足 8 mm"
+    reason_template: "电池包长/宽 {powertrain.energy_pack_length_mm}/{powertrain.energy_pack_width_mm} mm 放入车身地板下空间 {body.underbody_length_mm}/{body.underbody_width_mm} mm 间隙不足 8 mm"
     regeneration:
-      energy: "压缩包体长宽或调整模组布置，在车身可用底面内重述"
+      powertrain: "压缩包体长宽或调整模组布置，在车身可用底面内重述"
       body: "确认地板下可用包络（含后悬/座椅横梁避让），标注 ASSUMED 依据"
 
   - id: RULE-PKG-102
     category: C2_PACKAGE_INTERFERENCE
     severity: BLOCKER
-    domains: [body, energy]
+    domains: [body, powertrain]
     subject: battery_pack_ground_clearance
+    title: 电池包满载离地间隙
+    rationale: 包底离地不足会直接违反通过性前提并带来托底风险。
+    pass_template: "离地间隙满足：包底 {powertrain.energy_pack_bottom_clearance_mm_gvw} mm ≥ 满载要求 {premise.min_ground_clearance_mm_gvw} mm"
+    unknown_hint: 需包体底部离地（GVW 口径）与整车通过性前提
     check:
-      expr: "energy.pack_bottom_clearance_mm_gvw >= premise.min_ground_clearance_mm_gvw"
-      inputs: [energy.pack_bottom_clearance_mm_gvw, premise.min_ground_clearance_mm_gvw]
+      expr: "powertrain.energy_pack_bottom_clearance_mm_gvw >= premise.min_ground_clearance_mm_gvw"
+      inputs: [powertrain.energy_pack_bottom_clearance_mm_gvw, premise.min_ground_clearance_mm_gvw]
     standard_ref: "整车通过性前提；口径必须为满载(GVW)"
-    reason_template: "电池包底部离地 {energy.pack_bottom_clearance_mm_gvw} mm，低于满载最小离地间隙要求 {premise.min_ground_clearance_mm_gvw} mm（差 {delta_mm} mm）"
+    reason_template: "电池包底部离地 {powertrain.energy_pack_bottom_clearance_mm_gvw} mm，低于满载最小离地间隙要求 {premise.min_ground_clearance_mm_gvw} mm（差 {delta_mm} mm）"
     regeneration:
-      energy: "在离地间隙 >= 前提值、地板目标不变的前提下重述包体 Z 向厚度（CTP/CTC/电芯高度）"
+      powertrain: "在离地间隙 >= 前提值、地板目标不变的前提下重述包体 Z 向厚度（CTP/CTC/电芯高度）"
       body: "确认空载/满载离地间隙口径与外廓前提"
 
   - id: RULE-PKG-103
     category: C2_PACKAGE_INTERFERENCE
     severity: MAJOR
-    domains: [body, energy]
+    domains: [body, powertrain]
     subject: battery_pack_top_vs_floor
     check:
-      expr: "energy.pack_height_mm + body.carpet_and_insulation_mm <= body.floor_to_ground_budget_mm"
-      inputs: [energy.pack_height_mm, body.carpet_and_insulation_mm, body.floor_to_ground_budget_mm]
+      expr: "powertrain.energy_pack_height_mm + body.carpet_and_insulation_mm <= body.floor_to_ground_budget_mm"
+      inputs: [powertrain.energy_pack_height_mm, body.carpet_and_insulation_mm, body.floor_to_ground_budget_mm]
     tolerance_mm: 5
     standard_ref: "地板高度预算（来自 H 点/上下车前提）"
-    reason_template: "包高 {energy.pack_height_mm} mm + 地毯隔音 {body.carpet_and_insulation_mm} mm 超出地板高度预算 {body.floor_to_ground_budget_mm} mm"
+    reason_template: "包高 {powertrain.energy_pack_height_mm} mm + 地毯隔音 {body.carpet_and_insulation_mm} mm 超出地板高度预算 {body.floor_to_ground_budget_mm} mm"
     regeneration:
-      energy: "降低包高或改用集成地板方案，重述 Z 向堆叠"
+      powertrain: "降低包高或改用集成地板方案，重述 Z 向堆叠"
       body: "复核地板高度预算与地毯/隔音厚度假设"
 
   - id: RULE-PKG-104
     category: C2_PACKAGE_INTERFERENCE
     severity: MAJOR
-    domains: [body, energy]
+    domains: [body, powertrain]
     subject: battery_pack_width_vs_sill
     check:
-      expr: "energy.pack_width_mm + 2*{side_margin} <= body.rear_sill_inner_width_mm"
-      inputs: [energy.pack_width_mm, body.rear_sill_inner_width_mm]
+      expr: "powertrain.energy_pack_width_mm + 2*{side_margin} <= body.rear_sill_inner_width_mm"
+      inputs: [powertrain.energy_pack_width_mm, body.rear_sill_inner_width_mm]
       side_margin_mm: 15
     standard_ref: "门槛/后排座椅区域空间经验值（单侧 >=15 mm）"
-    reason_template: "包宽 {energy.pack_width_mm} mm 与后门槛内宽 {body.rear_sill_inner_width_mm} mm 冲突，侧向余量不足 15 mm"
+    reason_template: "包宽 {powertrain.energy_pack_width_mm} mm 与后门槛内宽 {body.rear_sill_inner_width_mm} mm 冲突，侧向余量不足 15 mm"
     regeneration:
-      energy: "收窄包体（模组/冷却板布局）或提出局部抬高方案"
+      powertrain: "收窄包体（模组/冷却板布局）或提出局部抬高方案"
       body: "确认后门槛内宽与座椅横梁布置"
 
   - id: RULE-SAF-101
     category: C5_REGULATORY_SAFETY
     severity: MAJOR
-    domains: [body, energy]
+    domains: [body, powertrain]
     subject: battery_underbody_protection
     check:
-      expr: "implies(energy.bottom_impact_protection_required, body.underbody_reinforcement_defined)"
-      inputs: [energy.bottom_impact_protection_required, body.underbody_reinforcement_defined]
+      expr: "implies(powertrain.energy_bottom_impact_protection_required, body.underbody_reinforcement_defined)"
+      inputs: [powertrain.energy_bottom_impact_protection_required, body.underbody_reinforcement_defined]
     standard_ref: "UN R100 / GB 38031 底部碰撞与防护设计检查项"
     reason_template: "能量域要求电池包底部防护，车身域未声明底部加强/护板结构"
     regeneration:
       body: "补充底部防护结构（护板/横梁）与碰撞传力路径声明"
-      energy: "说明包体底部防护等级需求与试验依据"
+      powertrain: "说明包体底部防护等级需求与试验依据"
 
   - id: RULE-FACT-101
     category: C1_FACT_CONTRADICTION
     severity: MAJOR
-    domains: [energy, mass]
+    domains: [powertrain, mass]
     subject: battery_pack_mass_delta
+    title: 电池包质量口径一致
+    rationale: 包质量由能量域声明、质量汇总采用，口径不一致会污染质量预算与能耗计算。
+    pass_template: "包质量一致：能量域 {powertrain.energy_pack_mass_kg} kg 与质量汇总 {mass.battery_mass_contribution_kg} kg 偏差 ≤2%"
+    unknown_hint: 需能量域包质量与质量域汇总贡献
     check:
-      expr: "consistency(energy.pack_mass_kg, mass.battery_mass_contribution_kg, {pct})"
-      inputs: [energy.pack_mass_kg, mass.battery_mass_contribution_kg]
+      expr: "consistency(powertrain.energy_pack_mass_kg, mass.battery_mass_contribution_kg, {pct})"
+      inputs: [powertrain.energy_pack_mass_kg, mass.battery_mass_contribution_kg]
       pct: 2.0
     standard_ref: "单一事实所有者：质量汇总由 mass 属性域负责"
-    reason_template: "能量域声明电池包 {energy.pack_mass_kg} kg，质量汇总采用 {mass.battery_mass_contribution_kg} kg，偏差超过 2%"
+    reason_template: "能量域声明电池包 {powertrain.energy_pack_mass_kg} kg，质量汇总采用 {mass.battery_mass_contribution_kg} kg，偏差超过 2%"
     regeneration:
-      energy: "确认包质量及测量口径（含冷却板/箱体/BMS）"
+      powertrain: "确认包质量及测量口径（含冷却板/箱体/BMS）"
 
   # --------------------------------------------------------------------------
   # body <-> chassis
@@ -157,6 +193,10 @@ rules:
     severity: BLOCKER
     domains: [body, chassis]
     subject: wheel_envelope_vs_arch
+    title: 轮罩与轮胎包络动态间隙
+    rationale: 轮跳、转向与载荷工况下轮罩必须覆盖轮胎包络，防止干涉与擦碰。
+    pass_template: "轮罩动态间隙 {body.wheel_arch_clearance_mm} mm ≥ 10 mm 安全值"
+    unknown_hint: 需车身轮罩动态间隙声明
     check:
       expr: "body.wheel_arch_clearance_mm >= {dynamic_gap}"
       inputs: [body.wheel_arch_clearance_mm]
@@ -201,6 +241,10 @@ rules:
     severity: MAJOR
     domains: [body, chassis]
     subject: wheelbase_consistency
+    title: 轴距一致性
+    rationale: 轴距由车身外廓冻结，底盘硬点必须采用同一数值；两域各自声明会造成总布置与动力学输入分裂。
+    pass_template: "轴距一致：body {body.wheelbase_mm} mm 与 chassis {chassis.wheelbase_mm} mm，差值在 5 mm 容差内"
+    unknown_hint: 需车身与底盘各自声明 wheelbase_mm
     check:
       expr: "abs(body.wheelbase_mm - chassis.wheelbase_mm) <= {tol_mm}"
       inputs: [body.wheelbase_mm, chassis.wheelbase_mm]
@@ -226,51 +270,51 @@ rules:
       chassis: "确认轮胎包络与离地条件"
 
   # --------------------------------------------------------------------------
-  # body <-> thermal
+  # body <-> powertrain (thermal)
   # --------------------------------------------------------------------------
   - id: RULE-PKG-121
     category: C6_INTERFACE_GAP
     severity: MAJOR
-    domains: [thermal, body]
+    domains: [powertrain, body]
     subject: front_end_air_intake
     check:
-      expr: "body.front_intake_area_m2 >= thermal.required_intake_area_m2 * 0.85"
-      inputs: [body.front_intake_area_m2, thermal.required_intake_area_m2]
+      expr: "body.front_intake_area_m2 >= powertrain.thermal_required_intake_area_m2 * 0.85"
+      inputs: [body.front_intake_area_m2, powertrain.thermal_required_intake_area_m2]
     standard_ref: "前端模块进风/密封经验值（有效进风 >= 需求 85%，带密封与导流）"
-    reason_template: "前端有效进风面积 {body.front_intake_area_m2} m² 低于热管理需求 {thermal.required_intake_area_m2} m² 的 85%"
+    reason_template: "前端有效进风面积 {body.front_intake_area_m2} m² 低于热管理需求 {powertrain.thermal_required_intake_area_m2} m² 的 85%"
     regeneration:
       body: "调整前脸开口/导流结构或主动格栅策略"
-      thermal: "重述最差热工况需求与所需进风面积依据"
+      powertrain: "重述最差热工况需求与所需进风面积依据"
 
   - id: RULE-AERO-121
     category: C8_TRADEOFF_UNRESOLVED
     severity: MAJOR
-    domains: [body, thermal]
+    domains: [body, powertrain]
     subject: grille_airflow_vs_drag
     check:
-      expr: "consistency(body.cd_ags_closed, premise.cd_target, {pct}) and thermal.peak_heat_rejection_kw <= thermal.capacity_kw_ags_closed"
-      inputs: [body.cd_ags_closed, premise.cd_target, thermal.peak_heat_rejection_kw, thermal.capacity_kw_ags_closed]
+      expr: "consistency(body.cd_ags_closed, premise.cd_target, {pct}) and powertrain.thermal_peak_heat_rejection_kw <= powertrain.thermal_capacity_kw_ags_closed"
+      inputs: [body.cd_ags_closed, premise.cd_target, powertrain.thermal_peak_heat_rejection_kw, powertrain.thermal_capacity_kw_ags_closed]
       pct: 3.0
     standard_ref: "风阻目标 vs 最差热工况（45°C 爬坡/快充）"
-    reason_template: "AGS 关闭风阻 {body.cd_ags_closed} 与热峰值 {thermal.peak_heat_rejection_kw} kW 在关闭状态下不可同时满足"
+    reason_template: "AGS 关闭风阻 {body.cd_ags_closed} 与热峰值 {powertrain.thermal_peak_heat_rejection_kw} kW 在关闭状态下不可同时满足"
     regeneration:
       note: "C8：生成 Trade-off Record，交仲裁，不进入再生循环"
       body: "给出 AGS 全开/关闭两档 Cd 与进风面积"
-      thermal: "给出各档可接受的最大进风面积与风量"
+      powertrain: "给出各档可接受的最大进风面积与风量"
 
   - id: RULE-INT-121
     category: C6_INTERFACE_GAP
     severity: MAJOR
-    domains: [thermal, body]
+    domains: [powertrain, body]
     subject: cooling_air_ducts
     check:
-      expr: "implies(thermal.front_end_heat_rejection_kw > 10, body.cooling_ducts_and_outlets_defined)"
-      inputs: [thermal.front_end_heat_rejection_kw, body.cooling_ducts_and_outlets_defined]
+      expr: "implies(powertrain.thermal_front_end_heat_rejection_kw > 10, body.cooling_ducts_and_outlets_defined)"
+      inputs: [powertrain.thermal_front_end_heat_rejection_kw, body.cooling_ducts_and_outlets_defined]
     standard_ref: "前端冷却风道/出风接口契约"
-    reason_template: "前端散热负荷 {thermal.front_end_heat_rejection_kw} kW 需要导流风道，车身未声明风道与出风口"
+    reason_template: "前端散热负荷 {powertrain.thermal_front_end_heat_rejection_kw} kW 需要导流风道，车身未声明风道与出风口"
     regeneration:
       body: "补充进风道、底部/轮罩出风路径与密封方案"
-      thermal: "给出风量/压损需求"
+      powertrain: "给出风量/压损需求"
 
   # --------------------------------------------------------------------------
   # body <-> adas
@@ -292,24 +336,24 @@ rules:
   - id: RULE-REG-131
     category: C5_REGULATORY_SAFETY
     severity: MAJOR
-    domains: [adas, body, thermal]
+    domains: [adas, body, powertrain]
     subject: camera_wiper_defrost_zone
     check:
-      expr: "implies(adas.front_camera_required, body.wiper_sweep_covers_camera_zone and thermal.defrost_zone_covers_camera_zone)"
-      inputs: [adas.front_camera_required, body.wiper_sweep_covers_camera_zone, thermal.defrost_zone_covers_camera_zone]
+      expr: "implies(adas.front_camera_required, body.wiper_sweep_covers_camera_zone and powertrain.thermal_defrost_zone_covers_camera_zone)"
+      inputs: [adas.front_camera_required, body.wiper_sweep_covers_camera_zone, powertrain.thermal_defrost_zone_covers_camera_zone]
     standard_ref: "前视摄像头视野清洁/除霜要求（功能安全与法规检查项）"
     reason_template: "前视摄像头区域未被雨刮扫掠/除霜覆盖"
     regeneration:
       body: "调整雨刮扫掠角或摄像头位置"
-      thermal: "扩展除霜风道覆盖范围"
+      powertrain: "扩展除霜风道覆盖范围"
 
   # --------------------------------------------------------------------------
-  # body <-> interior
+  # body <-> cabin
   # --------------------------------------------------------------------------
   - id: RULE-PKG-141
     category: C2_PACKAGE_INTERFERENCE
     severity: MINOR
-    domains: [interior, body]
+    domains: [cabin, body]
     subject: ingress_egress_clearance
     check:
       expr: "body.door_opening_height_mm >= {min_h} and body.sill_step_over_mm <= {max_s}"
@@ -320,38 +364,38 @@ rules:
     reason_template: "门洞高度/门槛跨步（{body.door_opening_height_mm}/{body.sill_step_over_mm} mm）超出便利性经验带"
     regeneration:
       body: "复核门洞、门槛与座椅位置关系"
-      interior: "确认座椅位置/坐高与上下车需求"
+      cabin: "确认座椅位置/坐高与上下车需求"
 
   - id: RULE-PKG-142
     category: C8_TRADEOFF_UNRESOLVED
     severity: MINOR
-    domains: [interior, body]
+    domains: [cabin, body]
     subject: glass_area_solar_load
     check:
-      expr: "implies(interior.solar_load_control_required, body.glass_area_m2 <= premise.glass_area_budget_m2)"
-      inputs: [interior.solar_load_control_required, body.glass_area_m2, premise.glass_area_budget_m2]
+      expr: "implies(cabin.solar_load_control_required, body.glass_area_m2 <= premise.glass_area_budget_m2)"
+      inputs: [cabin.solar_load_control_required, body.glass_area_m2, premise.glass_area_budget_m2]
     standard_ref: "玻璃面积 vs 太阳得热/热舒适"
     reason_template: "玻璃面积 {body.glass_area_m2} m² 超出太阳得热预算 {premise.glass_area_budget_m2} m²"
     regeneration:
       body: "调整玻璃面积/类型（Low-E、镀膜）"
-      interior: "重述太阳得热假设与遮阳需求"
+      cabin: "重述太阳得热假设与遮阳需求"
 
   # --------------------------------------------------------------------------
-  # body <-> drive
+  # body <-> powertrain (drive)
   # --------------------------------------------------------------------------
   - id: RULE-PKG-151
     category: C2_PACKAGE_INTERFERENCE
     severity: MAJOR
-    domains: [drive, body]
+    domains: [powertrain, body]
     subject: eaxle_envelope_and_mounts
     check:
-      expr: "implies(drive.eaxle_present, body.eaxle_mount_space_defined and body.drive_unit_envelope_m3 >= drive.eaxle_volume_m3)"
-      inputs: [drive.eaxle_present, body.eaxle_mount_space_defined, body.drive_unit_envelope_m3, drive.eaxle_volume_m3]
+      expr: "implies(powertrain.drive_eaxle_present, body.eaxle_mount_space_defined and body.drive_unit_envelope_m3 >= powertrain.drive_eaxle_volume_m3)"
+      inputs: [powertrain.drive_eaxle_present, body.eaxle_mount_space_defined, body.drive_unit_envelope_m3, powertrain.drive_eaxle_volume_m3]
     standard_ref: "电驱总成布置/悬置接口检查项"
-    reason_template: "电驱总成体积 {drive.eaxle_volume_m3} m³ 超出车身预留空间 {body.drive_unit_envelope_m3} m³ 或缺少悬置点"
+    reason_template: "电驱总成体积 {powertrain.drive_eaxle_volume_m3} m³ 超出车身预留空间 {body.drive_unit_envelope_m3} m³ 或缺少悬置点"
     regeneration:
       body: "补充前/后舱电驱包络与悬置点"
-      drive: "给出总成包络、质量与悬置载荷"
+      powertrain: "给出总成包络、质量与悬置载荷"
 
   # --------------------------------------------------------------------------
   # body <-> ee
@@ -371,165 +415,169 @@ rules:
       ee: "给出线束主干路径与断面需求"
 
   # --------------------------------------------------------------------------
-  # interior <-> energy
+  # cabin <-> powertrain (energy)
   # --------------------------------------------------------------------------
   - id: RULE-PKG-201
     category: C2_PACKAGE_INTERFERENCE
     severity: MAJOR
-    domains: [interior, energy]
+    domains: [cabin, powertrain]
     subject: h30_vs_pack_floor
+    title: H30 坐姿与电池地板抬升
+    rationale: 电池包抬高地板会挤压坐姿与头部空间，H30 必须保持在车型级别经验带内。
+    pass_template: "H30 {cabin.h30_mm} mm 处于车型级别带内，地板抬升 {powertrain.energy_pack_top_vs_floor_delta_mm} mm 在预算内"
+    unknown_hint: 需座舱 H30、包体抬升量与地板抬升预算前提
     check:
-      expr: "interior.h30_mm >= cls.h30_min and interior.h30_mm <= cls.h30_max and energy.pack_top_vs_floor_delta_mm <= premise.floor_rise_budget_mm"
-      inputs: [interior.h30_mm, energy.pack_top_vs_floor_delta_mm, premise.floor_rise_budget_mm]
+      expr: "cabin.h30_mm >= cls.h30_min and cabin.h30_mm <= cls.h30_max and powertrain.energy_pack_top_vs_floor_delta_mm <= premise.floor_rise_budget_mm"
+      inputs: [cabin.h30_mm, powertrain.energy_pack_top_vs_floor_delta_mm, premise.floor_rise_budget_mm]
     standard_ref: "SAE J1100 H30 与地板抬升预算（车型级别带见 vehicle_class_defaults）"
-    reason_template: "坐高 H30={interior.h30_mm} mm 或地板因电池抬升 {energy.pack_top_vs_floor_delta_mm} mm 超出车型经验带"
+    reason_template: "坐高 H30={cabin.h30_mm} mm 或地板因电池抬升 {powertrain.energy_pack_top_vs_floor_delta_mm} mm 超出车型经验带"
     regeneration:
-      interior: "在给定地板高度内重述 H30/坐姿与上下车目标"
-      energy: "压缩包体 Z 向堆叠或采用集成地板"
+      cabin: "在给定地板高度内重述 H30/坐姿与上下车目标"
+      powertrain: "压缩包体 Z 向堆叠或采用集成地板"
 
   - id: RULE-PKG-202
     category: C2_PACKAGE_INTERFERENCE
     severity: MINOR
-    domains: [interior, energy]
+    domains: [cabin, powertrain]
     subject: rear_hip_width_vs_pack
     check:
-      expr: "interior.rear_hip_width_mm <= body.rear_sill_inner_width_mm - {margin}"
-      inputs: [interior.rear_hip_width_mm, body.rear_sill_inner_width_mm]
+      expr: "cabin.rear_hip_width_mm <= body.rear_sill_inner_width_mm - {margin}"
+      inputs: [cabin.rear_hip_width_mm, body.rear_sill_inner_width_mm]
       margin_mm: 30
     standard_ref: "后排臀部空间经验值（电动化地台影响）"
-    reason_template: "后排臀宽需求 {interior.rear_hip_width_mm} mm 与门槛内宽冲突（余量 <30 mm）"
+    reason_template: "后排臀宽需求 {cabin.rear_hip_width_mm} mm 与门槛内宽冲突（余量 <30 mm）"
     regeneration:
-      interior: "调整后排座椅/布局（如 2+1）"
-      energy: "评估包体侧向收窄"
+      cabin: "调整后排座椅/布局（如 2+1）"
+      powertrain: "评估包体侧向收窄"
 
   # --------------------------------------------------------------------------
-  # interior <-> chassis
+  # cabin <-> chassis
   # --------------------------------------------------------------------------
   - id: RULE-PKG-211
     category: C2_PACKAGE_INTERFERENCE
     severity: MINOR
-    domains: [interior, chassis]
+    domains: [cabin, chassis]
     subject: footroom_vs_front_wheel
     check:
-      expr: "chassis.front_wheel_center_x_mm - interior.heel_point_x_mm >= {min_mm}"
-      inputs: [chassis.front_wheel_center_x_mm, interior.heel_point_x_mm]
+      expr: "chassis.front_wheel_center_x_mm - cabin.heel_point_x_mm >= {min_mm}"
+      inputs: [chassis.front_wheel_center_x_mm, cabin.heel_point_x_mm]
       min_mm: 350
     standard_ref: "踏板/脚部空间与轮罩经验值"
     reason_template: "前轮心与踵点距离 {delta} mm 小于 350 mm，脚部空间/轮罩冲突"
     regeneration:
-      interior: "调整踏板/座椅位置"
+      cabin: "调整踏板/座椅位置"
       chassis: "确认前轮心与前围结构"
 
   # --------------------------------------------------------------------------
-  # interior <-> thermal
+  # cabin <-> powertrain (thermal)
   # --------------------------------------------------------------------------
   - id: RULE-INT-211
     category: C6_INTERFACE_GAP
     severity: MAJOR
-    domains: [thermal, interior]
+    domains: [powertrain, cabin]
     subject: hvac_package
     check:
-      expr: "implies(thermal.hvac_unit_defined, interior.dash_package_volume_l >= thermal.hvac_volume_l + thermal.duct_volume_l)"
-      inputs: [thermal.hvac_unit_defined, interior.dash_package_volume_l, thermal.hvac_volume_l, thermal.duct_volume_l]
+      expr: "implies(powertrain.thermal_hvac_unit_defined, cabin.dash_package_volume_l >= powertrain.thermal_hvac_volume_l + powertrain.thermal_duct_volume_l)"
+      inputs: [powertrain.thermal_hvac_unit_defined, cabin.dash_package_volume_l, powertrain.thermal_hvac_volume_l, powertrain.thermal_duct_volume_l]
     standard_ref: "HVAC 总成/风道包装契约"
-    reason_template: "HVAC+风道体积 {thermal.hvac_volume_l}+{thermal.duct_volume_l} L 超出仪表板包络 {interior.dash_package_volume_l} L"
+    reason_template: "HVAC+风道体积 {powertrain.thermal_hvac_volume_l}+{powertrain.thermal_duct_volume_l} L 超出仪表板包络 {cabin.dash_package_volume_l} L"
     regeneration:
-      thermal: "重述 HVAC 集成方案（热泵/八通阀）与体积需求"
-      interior: "确认仪表板包络与出风口位置"
+      powertrain: "重述 HVAC 集成方案（热泵/八通阀）与体积需求"
+      cabin: "确认仪表板包络与出风口位置"
 
   - id: RULE-INT-212
     category: C5_REGULATORY_SAFETY
     severity: MAJOR
-    domains: [interior, thermal]
+    domains: [cabin, powertrain]
     subject: defrost_defog
     check:
-      expr: "implies(interior.windshield_defrost_required, thermal.defrost_capacity_defined)"
-      inputs: [interior.windshield_defrost_required, thermal.defrost_capacity_defined]
+      expr: "implies(cabin.windshield_defrost_required, powertrain.thermal_defrost_capacity_defined)"
+      inputs: [cabin.windshield_defrost_required, powertrain.thermal_defrost_capacity_defined]
     standard_ref: "GB 11555 / FMVSS 103 除霜除雾检查项"
     reason_template: "座舱声明除霜需求，热管理未提供除霜能力声明"
     regeneration:
-      thermal: "给出除霜风量/温升与时间目标"
-      interior: "给出风道/出风口布置"
+      powertrain: "给出除霜风量/温升与时间目标"
+      cabin: "给出风道/出风口布置"
 
   # --------------------------------------------------------------------------
-  # interior <-> ee
+  # cabin <-> ee
   # --------------------------------------------------------------------------
   - id: RULE-INT-221
     category: C6_INTERFACE_GAP
     severity: MINOR
-    domains: [interior, ee]
+    domains: [cabin, ee]
     subject: hmi_power_package
     check:
-      expr: "implies(interior.display_count > 0, ee.display_power_budget_w >= interior.display_power_need_w and ee.cabin_compute_defined)"
-      inputs: [interior.display_count, ee.display_power_budget_w, interior.display_power_need_w, ee.cabin_compute_defined]
+      expr: "implies(cabin.display_count > 0, ee.display_power_budget_w >= cabin.display_power_need_w and ee.cabin_compute_defined)"
+      inputs: [cabin.display_count, ee.display_power_budget_w, cabin.display_power_need_w, ee.cabin_compute_defined]
     standard_ref: "座舱显示/算力/功耗契约"
-    reason_template: "座舱显示功耗需求 {interior.display_power_need_w} W 超出 EE 预算 {ee.display_power_budget_w} W 或缺少座舱算力声明"
+    reason_template: "座舱显示功耗需求 {cabin.display_power_need_w} W 超出 EE 预算 {ee.display_power_budget_w} W 或缺少座舱算力声明"
     regeneration:
       ee: "补充座舱算力/功耗预算"
-      interior: "重述屏幕数量/尺寸与功耗假设"
+      cabin: "重述屏幕数量/尺寸与功耗假设"
 
   # --------------------------------------------------------------------------
-  # interior <-> adas
+  # cabin <-> adas
   # --------------------------------------------------------------------------
   - id: RULE-PKG-231
     category: C6_INTERFACE_GAP
     severity: MAJOR
-    domains: [adas, interior]
+    domains: [adas, cabin]
     subject: dms_camera_placement
     check:
-      expr: "implies(adas.dms_required, interior.dms_mount_zone_defined and adas.dms_eyellipse_coverage_checked)"
-      inputs: [adas.dms_required, interior.dms_mount_zone_defined, adas.dms_eyellipse_coverage_checked]
+      expr: "implies(adas.dms_required, cabin.dms_mount_zone_defined and adas.dms_eyellipse_coverage_checked)"
+      inputs: [adas.dms_required, cabin.dms_mount_zone_defined, adas.dms_eyellipse_coverage_checked]
     standard_ref: "驾驶员监控安装/眼椭圆覆盖检查项（SAE J941 工具）"
     reason_template: "DMS 需要安装区与眼椭圆覆盖校核，座舱/ADAS 未声明"
     regeneration:
-      interior: "补充 DMS 安装区（转向柱/后视镜/顶棚）"
+      cabin: "补充 DMS 安装区（转向柱/后视镜/顶棚）"
       adas: "给出 DMS FOV、红外与遮挡要求"
 
   # --------------------------------------------------------------------------
-  # interior <-> body
+  # cabin <-> body
   # --------------------------------------------------------------------------
   - id: RULE-PKG-241
     category: C2_PACKAGE_INTERFERENCE
     severity: MAJOR
-    domains: [interior, body]
+    domains: [cabin, body]
     subject: headroom_vs_roof
     check:
-      expr: "interior.h61_front_mm >= 950 and body.roof_height_mm <= premise.overall_height_mm"
-      inputs: [interior.h61_front_mm, body.roof_height_mm, premise.overall_height_mm]
+      expr: "cabin.h61_front_mm >= 950 and body.roof_height_mm <= premise.overall_height_mm"
+      inputs: [cabin.h61_front_mm, body.roof_height_mm, premise.overall_height_mm]
     standard_ref: "SAE J1100 H61（头部空间）经验值 >=950 mm；整车高度前提"
-    reason_template: "前排头部空间 {interior.h61_front_mm} mm 不足 950 mm，或顶棚高度超过整车高度前提"
+    reason_template: "前排头部空间 {cabin.h61_front_mm} mm 不足 950 mm，或顶棚高度超过整车高度前提"
     regeneration:
-      interior: "调整坐姿/H 点或座椅高度"
+      cabin: "调整坐姿/H 点或座椅高度"
       body: "复核顶棚/天窗厚度与整车高度"
 
   # --------------------------------------------------------------------------
-  # chassis <-> energy
+  # chassis <-> powertrain (energy)
   # --------------------------------------------------------------------------
   - id: RULE-FACT-301
     category: C1_FACT_CONTRADICTION
     severity: MAJOR
-    domains: [chassis, energy]
+    domains: [chassis, powertrain]
     subject: axle_load_distribution
     check:
-      expr: "abs(chassis.front_axle_share_pct - energy.pack_position_front_share_pct) <= {pct}"
-      inputs: [chassis.front_axle_share_pct, energy.pack_position_front_share_pct]
+      expr: "abs(chassis.front_axle_share_pct - powertrain.energy_pack_position_front_share_pct) <= {pct}"
+      inputs: [chassis.front_axle_share_pct, powertrain.energy_pack_position_front_share_pct]
       pct: 3.0
     standard_ref: "质量/轴荷分配单一事实（由 mass 工具确认）"
-    reason_template: "底盘目标前轴荷 {chassis.front_axle_share_pct}% 与电池布置隐含的前轴荷 {energy.pack_position_front_share_pct}% 偏差 >3%"
+    reason_template: "底盘目标前轴荷 {chassis.front_axle_share_pct}% 与电池布置隐含的前轴荷 {powertrain.energy_pack_position_front_share_pct}% 偏差 >3%"
     regeneration:
-      energy: "调整包体前后位置/模组布局"
+      powertrain: "调整包体前后位置/模组布局"
       chassis: "确认轴荷目标与悬架匹配"
 
   - id: RULE-PKG-301
     category: C6_INTERFACE_GAP
     severity: MAJOR
-    domains: [energy, chassis, body]
+    domains: [powertrain, chassis, body]
     subject: battery_mount_hardpoints
     check:
-      expr: "energy.pack_mount_count <= chassis.pack_mount_points_defined and body.pack_mount_reinforcement_defined"
-      inputs: [energy.pack_mount_count, chassis.pack_mount_points_defined, body.pack_mount_reinforcement_defined]
+      expr: "powertrain.energy_pack_mount_count <= chassis.pack_mount_points_defined and body.pack_mount_reinforcement_defined"
+      inputs: [powertrain.energy_pack_mount_count, chassis.pack_mount_points_defined, body.pack_mount_reinforcement_defined]
     standard_ref: "电池包悬置/安装接口契约"
-    reason_template: "电池包需要 {energy.pack_mount_count} 个安装点，底盘/车身未定义对应硬点与加强"
+    reason_template: "电池包需要 {powertrain.energy_pack_mount_count} 个安装点，底盘/车身未定义对应硬点与加强"
     regeneration:
       chassis: "给出安装点位置与载荷"
       body: "补充安装点加强结构"
@@ -539,6 +587,10 @@ rules:
     severity: BLOCKER
     domains: [chassis, mass]
     subject: tire_load_capacity
+    title: 轮胎承载能力
+    rationale: 轮胎负荷能力必须覆盖实际轴荷，否则满载工况存在结构性安全风险。
+    pass_template: "轮胎承载满足：轴荷（GVW {mass.gvw_kg} kg 的一半）≤ 轮胎能力 {chassis.tire_load_capacity_kg_per_axle} kg"
+    unknown_hint: 需整车 GVW 与底盘轮胎承载声明
     check:
       expr: "mass.gvw_kg * 0.5 * {safety} <= chassis.tire_load_capacity_kg_per_axle"
       inputs: [mass.gvw_kg, chassis.tire_load_capacity_kg_per_axle]
@@ -550,68 +602,68 @@ rules:
       mass: "复核 GVW 与轴荷分配"
 
   # --------------------------------------------------------------------------
-  # chassis <-> drive
+  # chassis <-> powertrain (drive)
   # --------------------------------------------------------------------------
   - id: RULE-PWR-311
     category: C5_REGULATORY_SAFETY
     severity: BLOCKER
-    domains: [drive, chassis]
+    domains: [powertrain, chassis]
     subject: driveline_torque_capacity
     check:
-      expr: "drive.motor_peak_torque_nm * drive.gear_ratio * drive.driveline_efficiency <= chassis.halfshaft_peak_torque_nm"
-      inputs: [drive.motor_peak_torque_nm, drive.gear_ratio, drive.driveline_efficiency, chassis.halfshaft_peak_torque_nm]
+      expr: "powertrain.drive_motor_peak_torque_nm * powertrain.drive_gear_ratio * powertrain.drive_driveline_efficiency <= chassis.halfshaft_peak_torque_nm"
+      inputs: [powertrain.drive_motor_peak_torque_nm, powertrain.drive_gear_ratio, powertrain.drive_driveline_efficiency, chassis.halfshaft_peak_torque_nm]
     standard_ref: "传动系峰值扭矩安全系数（建议 >=1.2）"
-    reason_template: "电机峰值扭矩 {drive.motor_peak_torque_nm} Nm × 速比 {drive.gear_ratio} 超出半轴/差速器能力 {chassis.halfshaft_peak_torque_nm} Nm"
+    reason_template: "电机峰值扭矩 {powertrain.drive_motor_peak_torque_nm} Nm × 速比 {powertrain.drive_gear_ratio} 超出半轴/差速器能力 {chassis.halfshaft_peak_torque_nm} Nm"
     regeneration:
-      drive: "降低峰值扭矩或采用扭矩保护策略"
+      powertrain: "降低峰值扭矩或采用扭矩保护策略"
       chassis: "升级半轴/差速器规格"
 
   - id: RULE-PWR-312
     category: C4_DEPENDENCY_MISMATCH
     severity: MAJOR
-    domains: [drive, chassis]
+    domains: [powertrain, chassis]
     subject: traction_limit
     check:
-      expr: "drive.peak_wheel_force_n <= {mu} * mass.driven_axle_load_kg * 9.81"
-      inputs: [drive.peak_wheel_force_n, mass.driven_axle_load_kg]
+      expr: "powertrain.drive_peak_wheel_force_n <= {mu} * mass.driven_axle_load_kg * 9.81"
+      inputs: [powertrain.drive_peak_wheel_force_n, mass.driven_axle_load_kg]
       mu: 1.0
     standard_ref: "干沥青附着系数上限（概念检查用 mu=1.0）"
-    reason_template: "需求轮端驱动力 {drive.peak_wheel_force_n} N 超出附着极限（mu=1.0）"
+    reason_template: "需求轮端驱动力 {powertrain.drive_peak_wheel_force_n} N 超出附着极限（mu=1.0）"
     regeneration:
-      drive: "调整扭矩/速比或改为四驱"
+      powertrain: "调整扭矩/速比或改为四驱"
       chassis: "确认驱动轴荷与轮胎附着"
 
   - id: RULE-PKG-311
     category: C2_PACKAGE_INTERFERENCE
     severity: MAJOR
-    domains: [drive, chassis]
+    domains: [powertrain, chassis]
     subject: drive_unit_vs_subframe
     check:
-      expr: "chassis.subframe_envelope_m3 >= drive.eaxle_volume_m3 and chassis.eaxle_mounts_defined"
-      inputs: [chassis.subframe_envelope_m3, drive.eaxle_volume_m3, chassis.eaxle_mounts_defined]
+      expr: "chassis.subframe_envelope_m3 >= powertrain.drive_eaxle_volume_m3 and chassis.eaxle_mounts_defined"
+      inputs: [chassis.subframe_envelope_m3, powertrain.drive_eaxle_volume_m3, chassis.eaxle_mounts_defined]
     standard_ref: "电驱/副车架空间契约"
-    reason_template: "电驱包络 {drive.eaxle_volume_m3} m³ 超出副车架空间 {chassis.subframe_envelope_m3} m³ 或缺少悬置"
+    reason_template: "电驱包络 {powertrain.drive_eaxle_volume_m3} m³ 超出副车架空间 {chassis.subframe_envelope_m3} m³ 或缺少悬置"
     regeneration:
       chassis: "调整副车架/悬置布局"
-      drive: "重新选型或调整包络"
+      powertrain: "重新选型或调整包络"
 
   # --------------------------------------------------------------------------
-  # chassis <-> thermal
+  # chassis <-> powertrain (thermal)
   # --------------------------------------------------------------------------
   - id: RULE-THM-311
     category: C8_TRADEOFF_UNRESOLVED
     severity: MAJOR
-    domains: [chassis, thermal]
+    domains: [chassis, powertrain]
     subject: brake_thermal_vs_regen
     check:
-      expr: "chassis.brake_energy_share_pct <= thermal.brake_cooling_capacity_pct or chassis.brake_fade_evidence_defined"
-      inputs: [chassis.brake_energy_share_pct, thermal.brake_cooling_capacity_pct, chassis.brake_fade_evidence_defined]
+      expr: "chassis.brake_energy_share_pct <= powertrain.thermal_brake_cooling_capacity_pct or chassis.brake_fade_evidence_defined"
+      inputs: [chassis.brake_energy_share_pct, powertrain.thermal_brake_cooling_capacity_pct, chassis.brake_fade_evidence_defined]
     standard_ref: "长下坡制动热容量 vs 能量回收分担"
-    reason_template: "制动能量占比 {chassis.brake_energy_share_pct}% 超出热容量 {thermal.brake_cooling_capacity_pct}% 且无热衰退证据"
+    reason_template: "制动能量占比 {chassis.brake_energy_share_pct}% 超出热容量 {powertrain.thermal_brake_cooling_capacity_pct}% 且无热衰退证据"
     regeneration:
       note: "C8：优先记录权衡；如需再生则："
       chassis: "提高回收比例或升级制动散热"
-      thermal: "补充制动冷却路径"
+      powertrain: "补充制动冷却路径"
 
   # --------------------------------------------------------------------------
   # chassis <-> ee
@@ -621,6 +673,10 @@ rules:
     severity: BLOCKER
     domains: [chassis, ee, adas]
     subject: fail_operational_redundancy
+    title: 失效运行冗余
+    rationale: 宣称 L3 及以上自动化时，转向、制动与供电冗余必须同时声明，否则功能安全目标不成立。
+    pass_template: "冗余满足：自动化等级 {adas.automation_level} 下转向/制动/供电冗余均已声明"
+    unknown_hint: 需自动化等级以及转向/制动/供电冗余声明
     check:
       expr: "implies(adas.automation_level >= 'L3', chassis.steering_redundancy_defined and chassis.braking_redundancy_defined and ee.power_redundancy_defined)"
       inputs: [adas.automation_level, chassis.steering_redundancy_defined, chassis.braking_redundancy_defined, ee.power_redundancy_defined]
@@ -661,167 +717,168 @@ rules:
       chassis: "改为检查项/证据需求表述"
 
   # --------------------------------------------------------------------------
-  # drive <-> energy
+  # powertrain (drive/energy)
   # --------------------------------------------------------------------------
   - id: RULE-PWR-401
     category: C3_BUDGET_OVERFLOW
     severity: BLOCKER
-    domains: [drive, energy]
+    domains: [powertrain]
     subject: battery_peak_discharge_power
+    title: 电池峰值放电功率预算
+    rationale: 电池可放电功率乘以放电效率必须覆盖电机峰值电功率，否则加速目标不成立。
+    pass_template: "放电功率满足：电池 {powertrain.energy_battery_peak_discharge_kw} kW × 效率 ≥ 电机峰值 {powertrain.drive_motor_peak_electrical_kw} kW"
+    unknown_hint: 需电池峰值放电功率、放电效率与电机峰值电功率
     check:
-      expr: "energy.battery_peak_discharge_kw * energy.discharge_efficiency >= drive.motor_peak_electrical_kw"
-      inputs: [energy.battery_peak_discharge_kw, energy.discharge_efficiency, drive.motor_peak_electrical_kw]
+      expr: "powertrain.energy_battery_peak_discharge_kw * powertrain.energy_discharge_efficiency >= powertrain.drive_motor_peak_electrical_kw"
+      inputs: [powertrain.energy_battery_peak_discharge_kw, powertrain.energy_discharge_efficiency, powertrain.drive_motor_peak_electrical_kw]
     standard_ref: "放电功率预算（电池->逆变器->电机）"
-    reason_template: "电机峰值电功率 {drive.motor_peak_electrical_kw} kW 超出电池可放电 {energy.battery_peak_discharge_kw} kW × 效率"
+    reason_template: "电机峰值电功率 {powertrain.drive_motor_peak_electrical_kw} kW 超出电池可放电 {powertrain.energy_battery_peak_discharge_kw} kW × 效率"
     regeneration:
-      drive: "降低峰值功率或调整加速目标"
-      energy: "提升 C-rate/包体规格或明确短时峰值策略"
+      powertrain: "降低峰值功率或调整加速目标；提升 C-rate/包体规格或明确短时峰值策略"
 
   - id: RULE-PWR-402
     category: C1_FACT_CONTRADICTION
     severity: BLOCKER
-    domains: [drive, energy, ee, thermal]
+    domains: [powertrain, ee]
     subject: hv_voltage_platform
+    title: 高压电压平台一致性
+    rationale: 电驱、电池、热管理与 OBC 必须使用同一高压平台（400V/800V 二选一），混用会导致部件不可互换。
+    pass_template: "电压平台一致：drive {powertrain.drive_nominal_voltage_v} V / energy {powertrain.energy_nominal_voltage_v} V / thermal {powertrain.thermal_hv_compressor_voltage_v} V / ee {ee.obc_output_v} V，偏差 ≤5 V"
+    unknown_hint: 需电驱/电池/压缩机/OBC 四个额定电压声明
     check:
-      expr: "abs(drive.nominal_voltage_v - energy.nominal_voltage_v) <= {tol} and abs(thermal.hv_compressor_voltage_v - energy.nominal_voltage_v) <= {tol} and abs(ee.obc_output_v - energy.nominal_voltage_v) <= {tol}"
-      inputs: [drive.nominal_voltage_v, energy.nominal_voltage_v, thermal.hv_compressor_voltage_v, ee.obc_output_v]
+      expr: "abs(powertrain.drive_nominal_voltage_v - powertrain.energy_nominal_voltage_v) <= {tol} and abs(powertrain.thermal_hv_compressor_voltage_v - powertrain.energy_nominal_voltage_v) <= {tol} and abs(ee.obc_output_v - powertrain.energy_nominal_voltage_v) <= {tol}"
+      inputs: [powertrain.drive_nominal_voltage_v, powertrain.energy_nominal_voltage_v, powertrain.thermal_hv_compressor_voltage_v, ee.obc_output_v]
       tol_v: 5
     standard_ref: "HV 电压平台一致性（400V/800V 二选一）"
-    reason_template: "电压平台不一致：drive {drive.nominal_voltage_v} V / energy {energy.nominal_voltage_v} V / thermal {thermal.hv_compressor_voltage_v} V / ee {ee.obc_output_v} V"
+    reason_template: "电压平台不一致：drive {powertrain.drive_nominal_voltage_v} V / energy {powertrain.energy_nominal_voltage_v} V / thermal {powertrain.thermal_hv_compressor_voltage_v} V / ee {ee.obc_output_v} V"
     regeneration:
-      drive: "按冻结平台重述电机/逆变器"
-      thermal: "按冻结平台重述压缩机/PTC"
+      powertrain: "按冻结平台重述电机/逆变器；按冻结平台重述压缩机/PTC"
       ee: "按冻结平台重述 OBC/DC-DC"
 
   - id: RULE-THM-401
     category: C3_BUDGET_OVERFLOW
     severity: MAJOR
-    domains: [drive, thermal]
+    domains: [powertrain]
     subject: motor_inverter_heat
     check:
-      expr: "thermal.propulsion_cooling_capacity_kw >= drive.motor_inverter_peak_heat_kw"
-      inputs: [thermal.propulsion_cooling_capacity_kw, drive.motor_inverter_peak_heat_kw]
+      expr: "powertrain.thermal_propulsion_cooling_capacity_kw >= powertrain.drive_motor_inverter_peak_heat_kw"
+      inputs: [powertrain.thermal_propulsion_cooling_capacity_kw, powertrain.drive_motor_inverter_peak_heat_kw]
     standard_ref: "电驱冷却能力 >= 峰值热耗（含持续工况）"
-    reason_template: "电驱峰值热耗 {drive.motor_inverter_peak_heat_kw} kW 超出冷却能力 {thermal.propulsion_cooling_capacity_kw} kW"
+    reason_template: "电驱峰值热耗 {powertrain.drive_motor_inverter_peak_heat_kw} kW 超出冷却能力 {powertrain.thermal_propulsion_cooling_capacity_kw} kW"
     regeneration:
-      thermal: "提升回路能力或调整策略"
-      drive: "优化效率/降额策略"
+      powertrain: "提升回路能力或调整策略；优化效率/降额策略"
 
   - id: RULE-FACT-401
     category: C9_UNIT_BASELINE
     severity: MAJOR
-    domains: [drive, energy]
+    domains: [powertrain]
     subject: efficiency_assumption_consistency
     check:
-      expr: "consistency(drive.cycle_efficiency_pct, energy.consumption_model_efficiency_pct, {pct})"
-      inputs: [drive.cycle_efficiency_pct, energy.consumption_model_efficiency_pct]
+      expr: "consistency(powertrain.drive_cycle_efficiency_pct, powertrain.energy_consumption_model_efficiency_pct, {pct})"
+      inputs: [powertrain.drive_cycle_efficiency_pct, powertrain.energy_consumption_model_efficiency_pct]
       pct: 3.0
     standard_ref: "续航模型效率假设一致性（CLTC/WLTP 口径）"
-    reason_template: "电驱循环效率 {drive.cycle_efficiency_pct}% 与能耗模型采用 {energy.consumption_model_efficiency_pct}% 偏差 >3%"
+    reason_template: "电驱循环效率 {powertrain.drive_cycle_efficiency_pct}% 与能耗模型采用 {powertrain.energy_consumption_model_efficiency_pct}% 偏差 >3%"
     regeneration:
-      energy: "按同一效率口径重述能耗/续航假设"
-      drive: "确认工况效率来源与适用范围"
+      powertrain: "按同一效率口径重述能耗/续航假设；确认工况效率来源与适用范围"
 
   # --------------------------------------------------------------------------
-  # drive <-> ee
+  # powertrain (drive) <-> ee
   # --------------------------------------------------------------------------
   - id: RULE-INT-411
     category: C6_INTERFACE_GAP
     severity: MINOR
-    domains: [drive, ee]
+    domains: [powertrain, ee]
     subject: inverter_control_interface
     check:
-      expr: "drive.inverter_present == false or (ee.inverter_control_interface_defined and ee.hv_interlock_defined)"
-      inputs: [drive.inverter_present, ee.inverter_control_interface_defined, ee.hv_interlock_defined]
+      expr: "powertrain.drive_inverter_present == false or (ee.inverter_control_interface_defined and ee.hv_interlock_defined)"
+      inputs: [powertrain.drive_inverter_present, ee.inverter_control_interface_defined, ee.hv_interlock_defined]
     standard_ref: "逆变器控制/高压互锁接口检查项"
     reason_template: "电驱逆变器缺少控制接口或 HVIL 声明"
     regeneration:
       ee: "补充控制接口/ HVIL 与安全状态机"
-      drive: "给出接口需求"
+      powertrain: "给出接口需求"
 
   # --------------------------------------------------------------------------
-  # drive <-> adas
+  # powertrain (drive) <-> adas
   # --------------------------------------------------------------------------
   - id: RULE-INT-421
     category: C6_INTERFACE_GAP
     severity: MINOR
-    domains: [drive, adas]
+    domains: [powertrain, adas]
     subject: torque_request_interface
     check:
-      expr: "implies(adas.longitudinal_control_required, drive.torque_request_interface_defined)"
-      inputs: [adas.longitudinal_control_required, drive.torque_request_interface_defined]
+      expr: "implies(adas.longitudinal_control_required, powertrain.drive_torque_request_interface_defined)"
+      inputs: [adas.longitudinal_control_required, powertrain.drive_torque_request_interface_defined]
     standard_ref: "纵向控制扭矩请求接口（响应时间 <=100 ms 经验值）"
     reason_template: "ADAS 纵向控制缺少扭矩请求接口定义"
     regeneration:
-      drive: "补充扭矩请求/响应接口与时间指标"
+      powertrain: "补充扭矩请求/响应接口与时间指标"
       adas: "给出请求频率/精度"
 
   # --------------------------------------------------------------------------
-  # energy <-> thermal
+  # powertrain (energy/thermal)
   # --------------------------------------------------------------------------
   - id: RULE-THM-501
     category: C3_BUDGET_OVERFLOW
     severity: MAJOR
-    domains: [energy, thermal]
+    domains: [powertrain]
     subject: battery_cooling_capacity
     check:
-      expr: "thermal.battery_cooling_capacity_kw >= energy.battery_heat_at_max_c_rate_kw"
-      inputs: [thermal.battery_cooling_capacity_kw, energy.battery_heat_at_max_c_rate_kw]
+      expr: "powertrain.thermal_battery_cooling_capacity_kw >= powertrain.energy_battery_heat_at_max_c_rate_kw"
+      inputs: [powertrain.thermal_battery_cooling_capacity_kw, powertrain.energy_battery_heat_at_max_c_rate_kw]
     standard_ref: "快充/高倍率放电热平衡（含 chiller/直冷）"
-    reason_template: "电池最大倍率产热 {energy.battery_heat_at_max_c_rate_kw} kW 超出冷却能力 {thermal.battery_cooling_capacity_kw} kW"
+    reason_template: "电池最大倍率产热 {powertrain.energy_battery_heat_at_max_c_rate_kw} kW 超出冷却能力 {powertrain.thermal_battery_cooling_capacity_kw} kW"
     regeneration:
-      energy: "降低峰值倍率或调整充电曲线"
-      thermal: "提升冷却回路/chiller 能力"
+      powertrain: "降低峰值倍率或调整充电曲线；提升冷却回路/chiller 能力"
 
   - id: RULE-THM-502
     category: C4_DEPENDENCY_MISMATCH
     severity: MAJOR
-    domains: [energy, thermal]
+    domains: [powertrain]
     subject: cell_temperature_window
     check:
-      expr: "thermal.cell_max_delta_k <= 5 and thermal.coolant_temp_window_min_c >= 15 and thermal.coolant_temp_window_max_c <= 35"
-      inputs: [thermal.cell_max_delta_k, thermal.coolant_temp_window_min_c, thermal.coolant_temp_window_max_c]
+      expr: "powertrain.thermal_cell_max_delta_k <= 5 and powertrain.thermal_coolant_temp_window_min_c >= 15 and powertrain.thermal_coolant_temp_window_max_c <= 35"
+      inputs: [powertrain.thermal_cell_max_delta_k, powertrain.thermal_coolant_temp_window_min_c, powertrain.thermal_coolant_temp_window_max_c]
     standard_ref: "电芯温差 <=5 K、最优工作窗口 15–35°C（经验值）"
-    reason_template: "电芯温差 {thermal.cell_max_delta_k} K 或冷却液温度窗口 [{thermal.coolant_temp_window_min_c},{thermal.coolant_temp_window_max_c}]°C 超出推荐范围"
+    reason_template: "电芯温差 {powertrain.thermal_cell_max_delta_k} K 或冷却液温度窗口 [{powertrain.thermal_coolant_temp_window_min_c},{powertrain.thermal_coolant_temp_window_max_c}]°C 超出推荐范围"
     regeneration:
-      thermal: "重述冷板/流量/控制策略"
-      energy: "确认电芯允许窗口与倍率"
+      powertrain: "重述冷板/流量/控制策略；确认电芯允许窗口与倍率"
 
   - id: RULE-REG-501
     category: C5_REGULATORY_SAFETY
     severity: BLOCKER
-    domains: [energy, thermal]
+    domains: [powertrain]
     subject: thermal_propagation_compliance
     check:
-      expr: "energy.claims_thermal_propagation_compliance == false or energy.propagation_evidence_defined"
-      inputs: [energy.claims_thermal_propagation_compliance, energy.propagation_evidence_defined]
+      expr: "powertrain.energy_claims_thermal_propagation_compliance == false or powertrain.energy_propagation_evidence_defined"
+      inputs: [powertrain.energy_claims_thermal_propagation_compliance, powertrain.energy_propagation_evidence_defined]
     standard_ref: "GB 38031（现行版）热扩散要求；概念阶段只允许检查项表述"
     reason_template: "能量域宣称热扩散合规但无证据；或未声明 CTP/化学体系下的防护方案"
     regeneration:
-      energy: "改为风险/证据需求表述，并给出防护设计声明（隔热、泄压、定向排气）"
-      thermal: "补充热失控排气/冷却隔离方案"
+      powertrain: "改为风险/证据需求表述，并给出防护设计声明（隔热、泄压、定向排气）；补充热失控排气/冷却隔离方案"
 
   # --------------------------------------------------------------------------
-  # energy <-> ee
+  # powertrain (energy) <-> ee
   # --------------------------------------------------------------------------
   - id: RULE-INT-511
     category: C6_INTERFACE_GAP
     severity: MINOR
-    domains: [energy, ee]
+    domains: [powertrain, ee]
     subject: charging_bms_interface
     check:
-      expr: "energy.charging_present == false or (ee.charging_control_interface_defined and ee.bms_comm_defined)"
-      inputs: [energy.charging_present, ee.charging_control_interface_defined, ee.bms_comm_defined]
+      expr: "powertrain.energy_charging_present == false or (ee.charging_control_interface_defined and ee.bms_comm_defined)"
+      inputs: [powertrain.energy_charging_present, ee.charging_control_interface_defined, ee.bms_comm_defined]
     standard_ref: "GB/T 27930 / ISO 15118 充电通信检查项"
     reason_template: "充电功能缺少 BMS 通信/充电控制接口声明"
     regeneration:
       ee: "补充充电控制与 BMS 通信接口"
-      energy: "给出充电协议与功率需求"
+      powertrain: "给出充电协议与功率需求"
 
   - id: RULE-PWR-511
     category: C3_BUDGET_OVERFLOW
     severity: MAJOR
-    domains: [energy, ee]
+    domains: [powertrain, ee]
     subject: dc_dc_12v_capacity
     check:
       expr: "ee.dc_dc_12v_capacity_w >= ee.aux_load_budget_w * 1.2"
@@ -830,35 +887,35 @@ rules:
     reason_template: "DC-DC 12V 能力 {ee.dc_dc_12v_capacity_w} W 不足辅助负载 {ee.aux_load_budget_w} W 的 1.2 倍"
     regeneration:
       ee: "提升 DC-DC 或优化负载"
-      energy: "确认 DC-DC 取电能力"
+      powertrain: "确认 DC-DC 取电能力"
 
   # --------------------------------------------------------------------------
-  # ee <-> thermal
+  # ee <-> powertrain (thermal)
   # --------------------------------------------------------------------------
   - id: RULE-THM-601
     category: C3_BUDGET_OVERFLOW
     severity: MAJOR
-    domains: [ee, thermal]
+    domains: [ee, powertrain]
     subject: compute_cooling
     check:
-      expr: "thermal.compute_cooling_capacity_w >= ee.compute_heat_w and ee.compute_junction_margin_c >= 10"
-      inputs: [thermal.compute_cooling_capacity_w, ee.compute_heat_w, ee.compute_junction_margin_c]
+      expr: "powertrain.thermal_compute_cooling_capacity_w >= ee.compute_heat_w and ee.compute_junction_margin_c >= 10"
+      inputs: [powertrain.thermal_compute_cooling_capacity_w, ee.compute_heat_w, ee.compute_junction_margin_c]
     standard_ref: "智驾/座舱计算热设计（结温余量经验值 >=10 K）"
-    reason_template: "计算平台热耗 {ee.compute_heat_w} W 超出冷却 {thermal.compute_cooling_capacity_w} W 或结温余量不足"
+    reason_template: "计算平台热耗 {ee.compute_heat_w} W 超出冷却 {powertrain.thermal_compute_cooling_capacity_w} W 或结温余量不足"
     regeneration:
-      thermal: "补充计算冷却回路/风冷路径"
+      powertrain: "补充计算冷却回路/风冷路径"
       ee: "降低功耗或调整散热设计"
 
   - id: RULE-THM-602
     category: C8_TRADEOFF_UNRESOLVED
     severity: INFO
-    domains: [ee, thermal, interior]
+    domains: [ee, powertrain, cabin]
     subject: compute_fan_noise
     check:
-      expr: "thermal.compute_fan_noise_db_a <= premise.cabin_nv_h_target_db_a"
-      inputs: [thermal.compute_fan_noise_db_a, premise.cabin_nv_h_target_db_a]
+      expr: "powertrain.thermal_compute_fan_noise_db_a <= premise.cabin_nv_h_target_db_a"
+      inputs: [powertrain.thermal_compute_fan_noise_db_a, premise.cabin_nv_h_target_db_a]
     standard_ref: "座舱 NVH 目标（概念值）"
-    reason_template: "计算平台风扇噪声 {thermal.compute_fan_noise_db_a} dB(A) 超出座舱 NVH 目标"
+    reason_template: "计算平台风扇噪声 {powertrain.thermal_compute_fan_noise_db_a} dB(A) 超出座舱 NVH 目标"
     regeneration:
       note: "INFO：记录并纳入 NVH 风险评估"
 
@@ -884,6 +941,10 @@ rules:
     severity: BLOCKER
     domains: [ee, adas]
     subject: sensor_bandwidth
+    title: 传感器带宽与网络余量
+    rationale: 传感器原始带宽不得超过骨干网可用能力（预留 30% 余量），否则峰值工况会拥塞。
+    pass_template: "带宽满足：传感器 {adas.sensor_raw_bandwidth_gbps} Gbps ≤ 网络 {ee.network_bandwidth_gbps} Gbps × 70%"
+    unknown_hint: 需 EE 骨干网带宽与 ADAS 传感器原始带宽
     check:
       expr: "ee.network_bandwidth_gbps * 0.7 >= adas.sensor_raw_bandwidth_gbps"
       inputs: [ee.network_bandwidth_gbps, adas.sensor_raw_bandwidth_gbps]
@@ -907,20 +968,20 @@ rules:
       ee: "改为风险/证据需求表述，补充 CSMS/SUMS 检查项"
 
   # --------------------------------------------------------------------------
-  # thermal <-> adas
+  # powertrain (thermal) <-> adas
   # --------------------------------------------------------------------------
   - id: RULE-THM-711
     category: C3_BUDGET_OVERFLOW
     severity: MINOR
-    domains: [adas, thermal]
+    domains: [adas, powertrain]
     subject: sensor_thermal_load
     check:
-      expr: "thermal.sensor_heating_budget_w >= adas.sensor_heating_load_w"
-      inputs: [thermal.sensor_heating_budget_w, adas.sensor_heating_load_w]
+      expr: "powertrain.thermal_sensor_heating_budget_w >= adas.sensor_heating_load_w"
+      inputs: [powertrain.thermal_sensor_heating_budget_w, adas.sensor_heating_load_w]
     standard_ref: "传感器加热/清洁热负荷纳入整车热预算"
-    reason_template: "传感器加热需求 {adas.sensor_heating_load_w} W 超出热预算 {thermal.sensor_heating_budget_w} W"
+    reason_template: "传感器加热需求 {adas.sensor_heating_load_w} W 超出热预算 {powertrain.thermal_sensor_heating_budget_w} W"
     regeneration:
-      thermal: "补充传感器加热分支与预算"
+      powertrain: "补充传感器加热分支与预算"
       adas: "给出加热/清洁功耗需求"
 
   # --------------------------------------------------------------------------
@@ -931,6 +992,10 @@ rules:
     severity: MAJOR
     domains: [mass]
     subject: mass_budget
+    title: 整车质量增量预算
+    rationale: 各域质量增量合计不得超过目标增量的 3% 容差，否则能耗、续航与成本目标连带失守。
+    pass_template: "质量增量满足：合计 {mass.total_delta_kg} kg ≤ 目标 {mass.target_delta_kg} kg（+3%）"
+    unknown_hint: 需属性域汇总的质量增量与目标增量
     check:
       expr: "mass.total_delta_kg <= mass.target_delta_kg * (1 + {pct}/100)"
       inputs: [mass.total_delta_kg, mass.target_delta_kg]
@@ -959,6 +1024,10 @@ rules:
     severity: MAJOR
     domains: [efficiency_range]
     subject: range_target
+    title: 续航目标达成
+    rationale: 工具计算的续航不得低于目标 2% 以上；工具输出为准，未出工具结果前不得判定通过。
+    pass_template: "续航满足：工具 {tool.range_km} km ≥ 目标 {premise.range_target_km} km（-2% 容差）"
+    unknown_hint: 需续航工具结果与 Brief 冻结的续航目标
     check:
       expr: "tool.range_km >= premise.range_target_km * (1 - {pct}/100)"
       inputs: [tool.range_km, premise.range_target_km]
@@ -1026,48 +1095,48 @@ rules:
   - id: RULE-VEH-808
     category: C4_DEPENDENCY_MISMATCH
     severity: MAJOR
-    domains: [drive, mass]
+    domains: [powertrain, mass]
     subject: gradeability
     check:
-      expr: "drive.peak_wheel_torque_nm / chassis.wheel_radius_m * drive.driveline_efficiency >= mass.gvw_kg * 9.81 * (sin(atan(premise.max_grade_pct/100)) + {crr} * cos(atan(premise.max_grade_pct/100)))"
-      inputs: [drive.peak_wheel_torque_nm, chassis.wheel_radius_m, drive.driveline_efficiency, mass.gvw_kg, premise.max_grade_pct]
+      expr: "powertrain.drive_peak_wheel_torque_nm / chassis.wheel_radius_m * powertrain.drive_driveline_efficiency >= mass.gvw_kg * 9.81 * (sin(atan(premise.max_grade_pct/100)) + {crr} * cos(atan(premise.max_grade_pct/100)))"
+      inputs: [powertrain.drive_peak_wheel_torque_nm, chassis.wheel_radius_m, powertrain.drive_driveline_efficiency, mass.gvw_kg, premise.max_grade_pct]
       crr: 0.012
     standard_ref: "爬坡能力 = 驱动力 - 滚阻 - 坡道阻力（低速峰值扭矩点）"
     reason_template: "轮端驱动力不足，无法满足 {premise.max_grade_pct}% 爬坡目标"
     regeneration:
-      drive: "提升低速扭矩/速比"
+      powertrain: "提升低速扭矩/速比"
       mass: "复核 GVW"
 
   - id: RULE-VEH-809
     category: C4_DEPENDENCY_MISMATCH
     severity: MAJOR
-    domains: [drive, body, mass]
+    domains: [powertrain, body, mass]
     subject: top_speed
     check:
-      expr: "drive.peak_power_kw * drive.driveline_efficiency * 1000 >= 0.5 * {rho} * body.cda_m2 * (premise.top_speed_kmh/3.6)^3 + mass.gvw_kg * 9.81 * {crr} * (premise.top_speed_kmh/3.6)"
-      inputs: [drive.peak_power_kw, body.cda_m2, mass.gvw_kg, premise.top_speed_kmh]
+      expr: "powertrain.drive_peak_power_kw * powertrain.drive_driveline_efficiency * 1000 >= 0.5 * {rho} * body.cda_m2 * (premise.top_speed_kmh/3.6)^3 + mass.gvw_kg * 9.81 * {crr} * (premise.top_speed_kmh/3.6)"
+      inputs: [powertrain.drive_peak_power_kw, body.cda_m2, mass.gvw_kg, premise.top_speed_kmh]
       rho: 1.2
       crr: 0.012
     standard_ref: "最高车速功率平衡（含风阻/滚阻）"
     reason_template: "功率/CdA/质量组合无法达到 {premise.top_speed_kmh} km/h"
     regeneration:
-      drive: "提升功率或调整极速目标"
+      powertrain: "提升功率或调整极速目标"
       body: "复核 CdA 声明"
 
   - id: RULE-VEH-810
     category: C4_DEPENDENCY_MISMATCH
     severity: MAJOR
-    domains: [drive, mass, chassis]
+    domains: [powertrain, mass, chassis]
     subject: acceleration_feasibility
     check:
-      expr: "consistency(drive.peak_power_kw / (mass.curb_mass_kg/1000), {kw_per_ton_min}) and drive.peak_wheel_force_n <= {mu} * mass.driven_axle_load_kg * 9.81"
-      inputs: [drive.peak_power_kw, mass.curb_mass_kg, drive.peak_wheel_force_n, mass.driven_axle_load_kg]
+      expr: "consistency(powertrain.drive_peak_power_kw / (mass.curb_mass_kg/1000), {kw_per_ton_min}) and powertrain.drive_peak_wheel_force_n <= {mu} * mass.driven_axle_load_kg * 9.81"
+      inputs: [powertrain.drive_peak_power_kw, mass.curb_mass_kg, powertrain.drive_peak_wheel_force_n, mass.driven_axle_load_kg]
       kw_per_ton_min: 60
       mu: 1.0
     standard_ref: "0-100 km/h 功重比经验带（8 s 约需 >=100 kW/t 峰值，需工具确认）"
-    reason_template: "功重比 {drive.peak_power_kw}/{mass.curb_mass_kg} 或附着条件不足以支撑 0-100 目标"
+    reason_template: "功重比 {powertrain.drive_peak_power_kw}/{mass.curb_mass_kg} 或附着条件不足以支撑 0-100 目标"
     regeneration:
-      drive: "调整功率/扭矩"
+      powertrain: "调整功率/扭矩"
       chassis: "确认驱动轴荷/四驱方案"
 
   - id: RULE-VEH-811
@@ -1075,6 +1144,10 @@ rules:
     severity: BLOCKER
     domains: [all]
     subject: regulatory_checklist
+    title: 目标市场法规清单冻结
+    rationale: 目标市场准入清单必须由 Brief 冻结，否则安全/法规属性只能给出 INSUFFICIENT_INFORMATION。
+    pass_template: "法规清单已冻结，可按目标市场执行检查项"
+    unknown_hint: 需 Brief 中 regulatory_checklist_complete 前提
     check:
       expr: "premise.regulatory_checklist_complete == true"
       inputs: [premise.regulatory_checklist_complete]

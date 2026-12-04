@@ -29,7 +29,7 @@ def _load_env_file() -> None:
 
 _load_env_file()
 
-API_KEY = os.environ.get("DEDICATED_API_KEY", "")
+API_KEY = os.environ.get("AccessKey") or os.environ.get("DEDICATED_API_KEY", "")
 BASE_URL = os.environ.get("DEDICATED_BASE_URL", "")
 LAYER_MODEL_ID = os.environ.get("DEDICATED_MODEL_ID", "layer-model")
 PROPERTY_MODEL_ID = os.environ.get("DEDICATED_PROPERTY_MODEL_ID", LAYER_MODEL_ID)
@@ -37,7 +37,7 @@ PROPERTY_MODEL_ID = os.environ.get("DEDICATED_PROPERTY_MODEL_ID", LAYER_MODEL_ID
 
 def _require_credentials() -> None:
     if not API_KEY or not BASE_URL:
-        raise RuntimeError("DEDICATED_API_KEY and DEDICATED_BASE_URL are required in .env.")
+        raise RuntimeError("AccessKey and DEDICATED_BASE_URL are required in .env.")
 
 
 def _layer_adapter() -> ProviderAdapter:

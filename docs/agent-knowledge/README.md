@@ -1,25 +1,25 @@
 # Agent 知识包：汽车概念设计原则与冲突规则
 
-> 当前状态：8 个领域工具、8 个属性 rubric 与 `conflict_rules.yaml` 规则引擎已接入控制平面。
+> 当前状态：5 个设计域加 E/E 底座共 6 个工具、8 个属性 rubric 与 `conflict_rules.yaml` 规则引擎已接入控制平面。
 > 规则通过安全 AST 解释器执行（无 `eval`），领域 prompt 注入精简后的关键数据与接口段落；
 > `conflict_check`、`rule_check`、`property_check` 可通过 `tool_wiring.build_check_overrides` 装配。
 
-面向 `concept_platform` 的 Layer Agent / Property Agent 领域知识包。目标：给 8 个技术层子 Agent 提供
-概念阶段可用的工程判断依据，并给编排器提供确定性的跨域冲突检测与再生规则。
+面向 `concept_platform` 的 Layer Agent / Property Agent 领域知识包。目标：给 5 个设计域加 E/E 底座
+共 6 个工具 Agent 提供概念阶段可用的工程判断依据，并给编排器提供确定性的跨域冲突检测与再生规则。
 
 ## 1. 目录与 domain_id 映射
 
-| 文件 | domain_id（代码键） | 规格名称 | 当前注册状态 |
+| 文件 | 归属 domain_id（代码键） | 规格名称 | 当前注册状态 |
 |---|---|---|---|
-| [01-body-exterior.md](01-body-exterior.md) | `body` | Body & Exterior | 已实现 |
-| [02-cabin-ux.md](02-cabin-ux.md) | `interior` | Cabin & UX | 保留工具名 |
-| [03-chassis.md](03-chassis.md) | `chassis` | Chassis | 已实现 |
-| [04-propulsion.md](04-propulsion.md) | `drive` | Propulsion | 保留工具名 |
-| [05-energy-charging.md](05-energy-charging.md) | `energy` | Energy & Charging | 已实现 |
-| [06-ee-software.md](06-ee-software.md) | `ee` | E/E & Software | 保留工具名 |
-| [07-thermal.md](07-thermal.md) | `thermal` | Thermal | 保留工具名 |
-| [08-adas-ad.md](08-adas-ad.md) | `adas` | ADAS & AD | 未注册（建议新增） |
-| [00-conflict-protocol.md](00-conflict-protocol.md) | — | 跨域冲突协议（所有 Agent 共用） | — |
+| [01-body-exterior.md](01-body-exterior.md) | `body` | Body & Exterior | 已注册 |
+| [02-cabin-ux.md](02-cabin-ux.md) | `cabin` | Cabin & UX | 已注册 |
+| [03-chassis.md](03-chassis.md) | `chassis` | Chassis | 已注册 |
+| [04-propulsion.md](04-propulsion.md) | `powertrain`（`powertrain.drive_*`） | Propulsion | 并入动力总成 |
+| [05-energy-charging.md](05-energy-charging.md) | `powertrain`（`powertrain.energy_*`） | Energy & Charging | 并入动力总成 |
+| [06-ee-software.md](06-ee-software.md) | `ee` | E/E & Software | 跨域底座（不占五域之一） |
+| [07-thermal.md](07-thermal.md) | `powertrain`（`powertrain.thermal_*`） | Thermal | 并入动力总成 |
+| [08-adas-ad.md](08-adas-ad.md) | `adas` | ADAS & AD | 已注册 |
+| [00-conflict-protocol.md](00-conflict-protocol.md) | — | 跨域冲突协议（所有工具共用） | — |
 | [09-property-rubrics.md](09-property-rubrics.md) | — | 8 个属性 Agent 的聚合与冲突规则 | — |
 | [conflict_rules.yaml](conflict_rules.yaml) | — | 机器可读的成对冲突规则表 | — |
 
@@ -62,6 +62,8 @@ claim_extractor（reasoning tier，可选）-> conflict_detector（纯规则，�
 ## 4. 版本
 
 - v1.0 / 2026-12-01：首版，覆盖 8 个技术层 Agent、8 个属性 Agent、67 条成对冲突规则。
+- v1.1 / 2026-12-03：8 个工程知识包折算为 5 个设计域（`powertrain` 合并电驱、电池与热管理）加 E/E
+  底座；`conflict_rules.yaml` 的 subject 与 domains 改用合并后的域键，规则数量不变。
 - 修订触发：法规换版、平台架构变更（400V→800V、域→区域架构）、Golden Set 误报率超标。
 
 ## 5. 主要参考来源

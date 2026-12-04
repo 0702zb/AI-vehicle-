@@ -39,7 +39,7 @@ def _load_dotenv(path: Path) -> None:
 
 _load_dotenv(Path(__file__).parent / ".env")
 
-DEDICATED_API_KEY = os.environ.get("DEDICATED_API_KEY", "")
+DEDICATED_API_KEY = os.environ.get("AccessKey") or os.environ.get("DEDICATED_API_KEY", "")
 DEDICATED_BASE_URL = os.environ.get("DEDICATED_BASE_URL", "")
 DEDICATED_MODEL_ID = os.environ.get("DEDICATED_MODEL_ID", "layer-model")
 USE_REAL_LLM = bool(
@@ -321,13 +321,11 @@ def _write_demo_log(runs: list[tuple[str, dict[str, Any]]]) -> None:
         )
         labels = {
             "body": "车身",
+            "powertrain": "动力总成",
+            "cabin": "座舱",
             "chassis": "底盘",
-            "energy": "能源",
-            "interior": "座舱",
-            "drive": "电驱",
-            "ee": "电子电气",
-            "thermal": "热管理",
             "adas": "智驾",
+            "ee": "E/E 底座",
         }
         called = [
             call["tool_name"]

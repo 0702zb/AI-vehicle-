@@ -103,7 +103,7 @@ def description_payload() -> dict[str, Any]:
         "design_thesis": "The design thesis explains the chosen architecture and its consequences " + "s" * 80,
         "architecture_decisions": [decision("D1"), decision("D2")],
         "vehicle_level_targets": [target("T1"), target("T2"), target("T3")],
-        "domain_briefs": [domain_brief("body"), domain_brief("chassis"), domain_brief("energy")],
+        "domain_briefs": [domain_brief("body"), domain_brief("chassis"), domain_brief("powertrain")],
         "validation_plan": ["Check package hard points with the registered tool."],
     }
 
@@ -122,7 +122,7 @@ def idea_payload(idea_id: str) -> dict[str, Any]:
                 "required_decisions": ["State the in-domain decision and its rationale."],
                 "handoff_expectations": ["Provide one directional property impact."],
             }
-            for domain in ("body", "chassis", "energy")
+            for domain in ("body", "chassis", "powertrain")
         ],
         "target_deltas": [target("V1"), target("V2")],
         "differentiators": ["Differentiator one.", "Differentiator two."],

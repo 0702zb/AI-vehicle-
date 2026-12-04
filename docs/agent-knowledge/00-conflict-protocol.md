@@ -1,6 +1,6 @@
 # 00 跨域冲突协议（所有 Layer / Property Agent 共用）
 
-> 适用：8 个技术层 Agent 并发输出 `LayerAssessment` 之后，由编排器统一执行的冲突检测、冲突报告、
+> 适用：5 个设计域加 E/E 底座共 6 个工具 Agent 并发输出 `LayerAssessment` 之后，由编排器统一执行的冲突检测、冲突报告、
 > 定向再生与收敛判定。设计原则与规格一致：**Python 控制流程，LLM 生成与推理，工程工具计算，
 > 专家最终批准**。Agent 只负责声明与重述，冲突的判定权在确定性规则引擎。
 
@@ -31,7 +31,7 @@
 | 事实矛盾 | `C1_FACT_CONTRADICTION` | 同一共享事实被两个域声明为超出容差的不同值 | body 声称轴距 2900 mm，chassis 声称 2800 mm | 确定谁是所有者；非所有者改为引用或删除声明 |
 | 包络干涉 | `C2_PACKAGE_INTERFERENCE` | 两个域的空间包络重叠或最小间隙不足 | 电池包顶面高于地板目标；轮跳包络超出轮罩 | 给出间隙校核；一方或双方重述布置方案 |
 | 预算超限 | `C3_BUDGET_OVERFLOW` | 各域增量之和超出车辆级预算 | 质量增量 +6%，目标 +3%；热负荷 > 散热能力 | 按优先级削减；或申请预算变更（决策记录） |
-| 依赖假设不成立 | `C4_DEPENDENCY_MISMATCH` | A 域方案成立依赖 B 域的假设，B 未提供或给出相反值 | thermal 假设 4C 快充，energy 只支持 2.5C | 对齐假设账本；不成立时重述方案 |
+| 依赖假设不成立 | `C4_DEPENDENCY_MISMATCH` | A 域方案成立依赖 B 域的假设，B 未提供或给出相反值 | adas 按 800V 平台规划算力供电，powertrain 只支持 400V | 对齐假设账本；不成立时重述方案 |
 | 法规/安全冲突 | `C5_REGULATORY_SAFETY` | 违反法规、准入、功能安全或热失控安全硬约束 | L3 宣称无制动冗余；电池包无热扩散证据 | 不可磋商；直接 BLOCKER，必要时升级 |
 | 接口缺失 | `C6_INTERFACE_GAP` | 需要的硬点、端口、风道、带宽、安装空间未定义 | 车身无 e-axle 悬置点；EE 无传感器带宽预算 | 补接口或重述接口依赖 |
 | 成熟度时序 | `C7_MATURITY_TIMING` | TRL/长周期项与 SOP、变体政策不匹配 | bold 变体用 TRL 3 固态电池，SOP 2028 | 按变体政策降级/换方案或写入风险接受 |
@@ -82,16 +82,16 @@
 
 | 共享事实 | 所有者 domain_id | 允许他人使用的方式 |
 |---|---|---|
-| 整车外廓、轴距、轮距、前后悬、最小离地间隙（空/满载） | `body`（前提冻结后） | 引用冻结值；chassis/energy 可提出约束需求 |
-| 上车体 H 点、H30 坐高、头部/肩部/肘部空间、座椅行程 | `interior` | 引用；body 提供结构可行域 |
-| 悬架硬点、轮胎规格、轮距/轴距实现、转弯半径 | `chassis` | 车身/能量引用为硬点输入 |
-| 电池可用能量、额定电压平台、峰值充放电功率、电芯化学 | `energy` | 其它域只能引用，不得改写 |
-| 电机峰值/持续功率、扭矩、传动比、效率假设 | `drive` | energy 据此校核放电功率；thermal 据此校核热负荷 |
-| 计算平台、网络拓扑、带宽预算、12V/48V 负载预算 | `ee` | adas 引用算力/带宽；thermal 引用热耗 |
-| 热负荷清单、散热能力、冷却回路温度窗 | `thermal` | 各域只提交负荷，不宣称散热结论 |
+| 整车外廓、轴距、轮距、前后悬、最小离地间隙（空/满载） | `body`（前提冻结后） | 引用冻结值；chassis/powertrain 可提出约束需求 |
+| 上车体 H 点、H30 坐高、头部/肩部/肘部空间、座椅行程 | `cabin` | 引用；body 提供结构可行域 |
+| 悬架硬点、轮胎规格、轮距/轴距实现、转弯半径 | `chassis` | body/powertrain 引用为硬点输入 |
+| 电池可用能量、额定电压平台、峰值充放电功率、电芯化学 | `powertrain`（能量，`powertrain.energy_*`） | 其它域只能引用，不得改写 |
+| 电机峰值/持续功率、扭矩、传动比、效率假设 | `powertrain`（电驱，`powertrain.drive_*`） | 同域热管理据此校核热负荷；其它域只引用 |
+| 热负荷清单、散热能力、冷却回路温度窗 | `powertrain`（热管理，`powertrain.thermal_*`） | 各域只提交负荷，不宣称散热结论 |
+| 计算平台、网络拓扑、带宽预算、12V/48V 负载预算 | `ee` | adas 引用算力/带宽；powertrain 引用热耗 |
 | 传感器套件、自动化等级、ODD、冗余策略 | `adas` | ee/body/chassis 引用为约束 |
 | 整备质量、轴荷分配、质量增量汇总 | 属性 `mass`（由工具输出） | 各域只提交增量，不汇总 |
-| CdA、滚阻、传动效率、热管理能耗等能耗因子 | 分别 body/chassis/drive/thermal 提交，属性 `efficiency_range` 汇总 | 汇总结果以确定性工具为准 |
+| CdA、滚阻、传动效率、热管理能耗等能耗因子 | 分别 body/chassis/powertrain 提交，属性 `efficiency_range` 汇总 | 汇总结果以确定性工具为准 |
 | MEK、成本增量、投资、COP | 属性 `cost_mek` / `investment` / `cop` | 各域只提交成本增量与模块复用声明 |
 | 法规目标市场与版本 | Brief 前提 | 所有域引用同一清单 |
 
@@ -128,21 +128,21 @@ LayerAssessment[] ──claim_extractor──> ClaimLedger[] ──rule_engine�
 - id: RULE-PKG-102
   category: C2_PACKAGE_INTERFERENCE
   severity: BLOCKER
-  domains: [body, energy]
+  domains: [body, powertrain]
   subject: battery_pack_ground_clearance
-  relation: "energy.pack_bottom_z_mm - premise.ride_height_offset_mm >= premise.min_ground_clearance_mm"
+  relation: "powertrain.energy_pack_bottom_clearance_mm_gvw >= premise.min_ground_clearance_mm_gvw"
   tolerance: {abs_mm: 0}
-  standard_ref: "整车通过性要求（项目前提）"
+  standard_ref: "整车通过性前提；口径必须为满载(GVW)"
   on_missing: C6_INTERFACE_GAP      # 任一声明缺失时的降级类别
   reason_template: >-
-    电池包底部高度 {energy.pack_bottom_z_mm} mm 相对最小离地间隙要求
-    {premise.min_ground_clearance_mm} mm 不足 {delta_mm} mm
+    电池包底部离地 {powertrain.energy_pack_bottom_clearance_mm_gvw} mm，低于满载最小离地间隙要求
+    {premise.min_ground_clearance_mm_gvw} mm（差 {delta_mm} mm）
   resolution_options:
-    - "energy: 减薄电池包（CTP/CTC、电芯高度）或抬高车身"
+    - "powertrain: 减薄电池包（CTP/CTC、电芯高度）或抬高车身"
     - "chassis: 评估悬架高度与通过性影响"
     - "body: 复核外廓与离地间隙前提"
   regeneration:
-    energy: "在给定离地间隙与地板目标内重述电池包 Z 向布置与厚度上限"
+    powertrain: "在离地间隙 >= 前提值、地板目标不变的前提下重述包体 Z 向厚度（CTP/CTC/电芯高度）"
     body: "确认满载/空载离地间隙与外廓前提，给出可支撑的电池舱底面高度"
 ```
 
@@ -185,7 +185,7 @@ LayerAssessment[] ──claim_extractor──> ClaimLedger[] ──rule_engine�
       "rule_id": "RULE-PKG-102",
       "category": "C2_PACKAGE_INTERFERENCE",
       "severity": "BLOCKER",
-      "domains": ["body", "energy"],
+      "domains": ["body", "powertrain"],
       "subject": "battery_pack_ground_clearance",
       "claims": {
         "body": {
@@ -193,31 +193,31 @@ LayerAssessment[] ──claim_extractor──> ClaimLedger[] ──rule_engine�
           "value": 120, "unit": "mm", "baseline": "GVW",
           "evidence_class": "ASSUMED", "confidence": "MEDIUM", "source_ids": []
         },
-        "energy": {
-          "statement": "电池包厚度 145 mm，包底位于地板下 95 mm",
+        "powertrain": {
+          "statement": "电池包厚度 145 mm，包底离地 95 mm@满载",
           "value": 95, "unit": "mm", "baseline": "空载",
           "evidence_class": "ASSUMED", "confidence": "LOW", "source_ids": ["ev-batt-02"]
         }
       },
       "required_relation": "pack_bottom_clearance >= 120 mm @GVW",
       "delta": -25,
-      "why": "电池包 Z 向厚度与离地间隙前提不能同时满足；能量域按空载申报，口径亦不一致（C9 同步触发）",
+      "why": "电池包 Z 向厚度与离地间隙前提不能同时满足；动力总成能量子域按空载申报，口径亦不一致（C9 同步触发）",
       "impact": "通过性/底部碰撞安全不满足；若抬高车身将传导到 H30、Cd 与上下车便利性",
       "resolution_options": [
-        "energy 采用 CTP/CTC 压缩包体至 <=120 mm 并重述",
+        "powertrain 采用 CTP/CTC 压缩包体至 <=120 mm 并重述",
         "body 复核离地间隙前提（需决策记录，涉及通过性目标）",
         "chassis 调整悬架高度（影响姿态与风阻）"
       ],
       "regeneration": {
-        "energy": "在包底离地间隙 >=120 mm@GVW、地板目标不变的前提下重述电池包布置；给出厚度上限与能量密度假设",
+        "powertrain": "在包底离地间隙 >=120 mm@GVW、地板目标不变的前提下重述电池包布置；给出厚度上限与能量密度假设",
         "body": "确认离地间隙口径（空载/满载）与电池舱底面可行高度，标注 ASSUMED 依据"
       }
     }
   ],
   "summary": {"BLOCKER": 1, "MAJOR": 0, "MINOR": 0, "INFO": 0, "OPEN_TRADEOFFS": 0},
   "decision": "REGENERATE",
-  "next_actions": ["rerun:energy", "rerun:body"],
-  "unaffected_domains": ["chassis", "interior", "drive", "ee", "thermal", "adas"]
+  "next_actions": ["rerun:powertrain", "rerun:body"],
+  "unaffected_domains": ["chassis", "cabin", "ee", "adas"]
 }
 ```
 
@@ -227,11 +227,11 @@ LayerAssessment[] ──claim_extractor──> ClaimLedger[] ──rule_engine�
 {
   "tradeoff_id": "TO-001",
   "rule_id": "RULE-AERO-121",
-  "domains": ["body", "thermal"],
+  "domains": ["body", "powertrain"],
   "subject": "前脸进风面积 vs Cd",
   "positions": {
     "body": "AGS 关闭时 Cd 0.235，需要进风面积 <=0.18 m²",
-    "thermal": "45°C 爬坡+快充工况需要进风面积 >=0.24 m² 才能满足散热"
+    "powertrain": "45°C 爬坡+快充工况需要进风面积 >=0.24 m² 才能满足散热"
   },
   "options": [
     {"option": "增大进风+高效风扇", "cost": "+80 CNY, +2% 风扇功耗", "delta_cd": "+0.006", "delta_range": "-3 km"},
@@ -306,32 +306,26 @@ rule_id: RULE-PKG-102
 
 | 域对 | 规则 ID |
 |---|---|
-| body ↔ energy | RULE-PKG-101/102/103/104、RULE-SAF-101、RULE-FACT-101 |
-| body ↔ chassis | RULE-PKG-111/112/113/114、RULE-REG-111 |
-| body ↔ thermal | RULE-PKG-121、RULE-AERO-121、RULE-INT-121 |
-| body ↔ adas | RULE-PKG-131、RULE-REG-131 |
-| body ↔ interior | RULE-PKG-141/142 |
-| body ↔ drive | RULE-PKG-151 |
+| body ↔ powertrain | RULE-PKG-101、RULE-PKG-102、RULE-PKG-103、RULE-PKG-104、RULE-SAF-101、RULE-PKG-121、RULE-AERO-121、RULE-INT-121、RULE-PKG-151 |
+| body ↔ cabin | RULE-PKG-141、RULE-PKG-142、RULE-PKG-241 |
+| body ↔ chassis | RULE-PKG-111、RULE-PKG-112、RULE-PKG-113、RULE-PKG-114、RULE-REG-111 |
+| body ↔ adas | RULE-PKG-131 |
 | body ↔ ee | RULE-INT-151 |
-| interior ↔ energy | RULE-PKG-201/202 |
-| interior ↔ chassis | RULE-PKG-211 |
-| interior ↔ thermal | RULE-INT-211/212 |
-| interior ↔ ee | RULE-INT-221 |
-| interior ↔ adas | RULE-PKG-231 |
-| interior ↔ body | RULE-PKG-241 |
-| chassis ↔ energy | RULE-FACT-301、RULE-PKG-301、RULE-PWR-301 |
-| chassis ↔ drive | RULE-PWR-311/312、RULE-PKG-311 |
-| chassis ↔ thermal | RULE-THM-311 |
-| chassis ↔ ee | RULE-INT-311 |
+| cabin ↔ powertrain | RULE-PKG-201、RULE-PKG-202、RULE-INT-211、RULE-INT-212 |
+| cabin ↔ chassis | RULE-PKG-211 |
+| cabin ↔ adas | RULE-PKG-231 |
+| cabin ↔ ee | RULE-INT-221 |
+| powertrain ↔ chassis | RULE-FACT-301、RULE-PWR-311、RULE-PWR-312、RULE-PKG-311、RULE-THM-311 |
+| powertrain ↔ adas | RULE-INT-421、RULE-THM-711 |
+| powertrain ↔ ee | RULE-PWR-402、RULE-INT-411、RULE-INT-511、RULE-PWR-511、RULE-THM-601 |
+| powertrain（域内自洽） | RULE-PWR-401、RULE-THM-401、RULE-FACT-401、RULE-THM-501、RULE-THM-502、RULE-REG-501 |
 | chassis ↔ adas | RULE-INT-321、RULE-REG-321 |
-| drive ↔ energy | RULE-PWR-401/402、RULE-THM-401、RULE-FACT-401 |
-| drive ↔ ee | RULE-INT-411 |
-| drive ↔ adas | RULE-INT-421 |
-| energy ↔ thermal | RULE-THM-501/502、RULE-REG-501 |
-| energy ↔ ee | RULE-INT-511、RULE-PWR-511 |
-| ee ↔ thermal | RULE-THM-601/602 |
 | ee ↔ adas | RULE-PWR-701、RULE-INT-701、RULE-REG-701 |
-| thermal ↔ adas | RULE-THM-711 |
+| 三域：body ↔ chassis ↔ powertrain | RULE-PKG-301 |
+| 三域：body ↔ powertrain ↔ adas | RULE-REG-131 |
+| 三域：cabin ↔ powertrain ↔ ee | RULE-THM-602 |
+| 三域：chassis ↔ ee ↔ adas | RULE-INT-311 |
+| 属性 `mass` 关联 | RULE-FACT-101、RULE-PWR-301 |
 | 车辆级（属性） | RULE-VEH-801 … RULE-VEH-812 |
 
 ---
@@ -352,7 +346,7 @@ rule_id: RULE-PKG-102
 
 1. 让 LLM 判断"两个方案是否冲突"而不落规则 → 不可复现、不可审计。
 2. 用自由文本 summary 直接做数值比对 → 先抽声明账本。
-3. 冲突时让全部 8 个域重跑 → 成本失控且引入新抖动；只重跑相关域。
+3. 冲突时让全部域重跑 → 成本失控且引入新抖动；只重跑相关域。
 4. 把 C8 权衡当冲突循环 → 永不收敛；必须落决策记录。
 5. 缺证据时默认"无冲突" → 应为 C6/C4 或属性 `INSUFFICIENT_INFORMATION`。
 6. 冲突报告只写"存在冲突"而不写五要素 → 无效报告，不得触发再生。

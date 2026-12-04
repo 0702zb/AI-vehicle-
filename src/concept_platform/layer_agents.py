@@ -1,9 +1,11 @@
-"""Layer agent with the eight standard domain tool agents.
+"""Layer agent with five design-domain tools plus the E/E cross-domain foundation.
 
-The Layer Router is called once per initial run. Selected domain agents run
-concurrently and return a LayerAssessment with structured claims. The conflict
-checker may send only the implicated domains back for a targeted revision; the
-router is not called again.
+The Layer Router is called once per initial run. Selected domain agents run in
+dependency waves: tools in one wave run concurrently, each downstream wave receives
+structured ``upstream_handoffs`` built from earlier claims, and the backend rejects
+references to facts that were not handed over. The conflict checker may send only
+the implicated domains back for a targeted revision; the router is not called again
+and frozen handoffs come from the persisted ledger.
 """
 
 from __future__ import annotations
@@ -11,9 +13,10 @@ from __future__ import annotations
 import asyncio
 import json
 import ssl
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
+from urllib.parse import urlparse
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
@@ -24,6 +27,7 @@ except ImportError:  # pragma: no cover - optional enterprise certificate suppor
     truststore = None
 
 from concept_platform.agents import (
+    AgentBackendValidationError,
     AgentDefinition,
     AgentExecutionResult,
     AgentExecutor,
@@ -45,6 +49,7 @@ from concept_platform.prompts import (
     SCOPE_ENVELOPE_RULE,
     render_domain_pack,
 )
+from concept_platform.rule_checks import core_rule_inputs_by_domain
 from concept_platform.state import NodeStatus, RunState
 
 LAYER_AGENT_VERSION = "layer-v1"
@@ -56,11 +61,16 @@ ROUTER_AGENT_ID = "layer_router"
 # One shared rule set for every domain tool agent.
 SHARED_RULES = (
     "所有领域工具只生成本领域架构报告：描述设计、组件与本领域的工程取舍；"
-    "只基于已冻结的概念文本与 RAG 检索到的证据；"
+    "只基于已冻结的概念文本、RAG 检索到的证据以及本轮注入的 upstream_handoffs；"
     "不得编造数值目标，概念或证据中确有价值时必须引用来源并说明适用条件；"
     "rag_context 为空时 evidence_refs 必须为空数组；"
     "输出必须是一个简洁 JSON：summary 写唯一的架构报告，property_impacts 至少一条；"
-    "不得引用、比较或推断其它领域，也不得引用、假设或索取其它子 Agent 的输出。"
+    "允许消费 upstream_handoffs 中显式交接的上游数值，但必须在 claims 中以 "
+    "upstream:<上游原 subject> 的形式引用（例：upstream:body.wheelbase_mm）；"
+    "引用时必须原值转述，不得改写数值；交接只允许一跳，不得写成 upstream:upstream:...；"
+    "不得引用本轮未交接的域、不得改写或推断上游未给出的数值、不得替其它领域下结论，"
+    "也不得把 upstream_handoffs 当作 evidence_refs；"
+    "upstream_handoffs 中 status 为 blocked 或 FAIL 的上游，凡依赖它的结论只能写 blocked 或 unknown。"
 )
 
 REVISION_RULE = (
@@ -140,9 +150,12 @@ class ToolAgentInput(AgentInput):
     concept: str
     focus: str = ""
     rag_context: list[dict[str, Any]] = Field(default_factory=list)
+    upstream_handoffs: list[dict[str, Any]] = Field(default_factory=list)
     conflict_feedback: list[dict[str, Any]] = Field(default_factory=list)
     previous_claims: list[dict[str, Any]] = Field(default_factory=list)
     revision_round: int = 0
+    required_claims: list[str] = Field(default_factory=list)
+    missing_claims: list[str] = Field(default_factory=list)
 
 
 ToolAgentProposal = LayerAssessment
@@ -157,14 +170,260 @@ class ToolDefinition:
 
 TOOL_DEFINITIONS: dict[str, ToolDefinition] = {
     "body": ToolDefinition("body", "tool_body", "车身结构与空气动力学设计工具"),
+    "powertrain": ToolDefinition(
+        "powertrain", "tool_powertrain", "动力总成（电驱/电池/热管理）设计工具"
+    ),
+    "cabin": ToolDefinition("cabin", "tool_cabin", "座舱人机、空间与 HMI 设计工具"),
     "chassis": ToolDefinition("chassis", "tool_chassis", "悬架、转向、制动与动力学设计工具"),
-    "energy": ToolDefinition("energy", "tool_energy", "电池、高压架构、充电与能量管理工具"),
-    "interior": ToolDefinition("interior", "tool_interior", "座舱人机、空间与 HMI 设计工具"),
-    "drive": ToolDefinition("drive", "tool_drive", "电驱、传动与动力性设计工具"),
-    "ee": ToolDefinition("ee", "tool_ee", "电子电气架构、网络与软件设计工具"),
-    "thermal": ToolDefinition("thermal", "tool_thermal", "热管理与冷却回路设计工具"),
     "adas": ToolDefinition("adas", "tool_adas", "智驾功能、传感器与冗余设计工具"),
+    "ee": ToolDefinition("ee", "tool_ee", "电子电气与软件跨域底座设计工具"),
 }
+
+#: Upstream tools each domain needs before it can cite handed-over values.
+#:
+#: This is the five-domain chain (body envelope -> cabin / powertrain -> chassis ->
+#: adas). ``ee`` is a cross-domain foundation, so it declares no upstream and no
+#: domain declares it; its constraints reach the other tools through knowledge.
+HANDOFF_DEPS: Mapping[str, tuple[str, ...]] = {
+    "body": (),
+    "ee": (),
+    "cabin": ("body",),
+    "powertrain": ("body", "cabin"),
+    "chassis": ("body", "powertrain"),
+    "adas": ("chassis", "cabin"),
+}
+
+#: Cap on handed-off claims per upstream domain so one report cannot become the
+#: consumer's whole context window. Truncation is reported in the trace.
+MAX_HANDOFF_CLAIMS = 24
+
+UPSTREAM_REF_PREFIX = "upstream:"
+
+_INPUT_KIND_HINTS = (
+    ("_defined", "布尔 true/false"),
+    ("_checked", "布尔 true/false"),
+    ("automation_level", "文本等级（如 L2/L3）"),
+    ("_gbps", "Gbps 数值"),
+    ("_kwh", "kWh 数值"),
+    ("_pct", "% 数值"),
+    ("_mm", "mm 数值"),
+    ("_kg", "kg 数值"),
+    ("_kw", "kW 数值"),
+    ("_nm", "Nm 数值"),
+    ("_v", "V 数值"),
+    ("efficiency", "0-1 数值"),
+)
+
+
+def _input_kind(name: str) -> str:
+    for suffix, kind in _INPUT_KIND_HINTS:
+        if name.endswith(suffix):
+            return kind
+    return "数值"
+
+
+def render_rule_input_contract(
+    domain: str, required: Mapping[str, tuple[str, ...]] | None = None
+) -> str:
+    """State the exact subjects the core conflict rules expect from one domain."""
+
+    table = required if required is not None else core_rule_inputs_by_domain()
+    names = table.get(domain, ())
+    if not names:
+        return ""
+    lines = "\n".join(f"- {name}（{_input_kind(name)}）" for name in names)
+    return (
+        "规则校核输入契约（conflict_rules.yaml 核心规则）：\n"
+        "以下主体由确定性冲突规则直接校核，适用于本域时必须作为 claim 声明：\n"
+        + lines
+        + "\nclaims.subject 必须逐字使用以上主体名（可带或不带域名前缀），"
+        "不得改写成 *_range、*_band、*_architecture 等自拟名称，规则引擎按主体名精确匹配。"
+        "取值必须是单个数值或布尔值，不得使用区间（如 2650-3050）、null、"
+        "带单位的字符串或纯文字；暂定值可标 evidence_class=ASSUMED，但仍须给出单个取值。"
+        "不要代替 premise.* 或其它领域填写数值。"
+    )
+
+
+def missing_rule_inputs(
+    domain: str, subjects: Sequence[str], required: Sequence[str]
+) -> tuple[str, ...]:
+    """Required rule subjects a domain report failed to declare verbatim."""
+
+    declared = {
+        subject if "." in subject else f"{domain}.{subject}"
+        for subject in subjects
+        if subject.strip()
+    }
+    return tuple(name for name in required if name not in declared)
+
+
+def plan_tool_waves(tool_names: Sequence[str]) -> tuple[tuple[str, ...], ...]:
+    """Order requested tools so every upstream runs in an earlier wave.
+
+    Pure function: a tool joins the earliest wave whose upstreams have already run,
+    restricted to the tools this run actually calls; an upstream the router did not
+    select is projected away instead of blocking its consumers forever. Unknown
+    tool names stay in the first wave so they fail as ``unknown_tool`` in the trace.
+    """
+
+    requested = tuple(dict.fromkeys(tool_names))
+    present = set(requested)
+    done: set[str] = set()
+    remaining = list(requested)
+    waves: list[tuple[str, ...]] = []
+    while remaining:
+        ready = tuple(
+            name
+            for name in remaining
+            if name not in TOOL_DEFINITIONS
+            or all(upstream in done for upstream in HANDOFF_DEPS[name] if upstream in present)
+        )
+        if not ready:
+            raise ValueError("Handoff dependencies form a cycle among: " + ", ".join(remaining))
+        waves.append(ready)
+        done.update(ready)
+        remaining = [name for name in remaining if name not in done]
+    return tuple(waves)
+
+
+def build_handoff(domain: str, assessment: LayerAssessment) -> dict[str, Any]:
+    """Reduce an upstream report to the structured facts a consumer may use.
+
+    ``summary`` is deliberately excluded: handing over prose invites a consumer to
+    quote a sentence as a measured value. Claims keep unit, baseline and evidence
+    class so the citation stays checkable.
+    """
+
+    return {
+        "from_domain": domain,
+        "layer_id": assessment.layer_id,
+        "status": assessment.status.value,
+        "claims": [
+            {
+                "subject": claim.subject,
+                "value": claim.value,
+                "unit": claim.unit,
+                "baseline": claim.baseline,
+                "evidence_class": claim.evidence_class.value,
+                "confidence": claim.confidence.value,
+            }
+            for claim in assessment.claims[:MAX_HANDOFF_CLAIMS]
+        ],
+        "claims_truncated": max(0, len(assessment.claims) - MAX_HANDOFF_CLAIMS),
+        "property_impacts": [
+            {
+                "property_id": impact.property_id,
+                "description": impact.description,
+                "evidence_class": impact.evidence_class.value,
+                "confidence": impact.confidence.value,
+            }
+            for impact in assessment.property_impacts
+        ],
+    }
+
+
+def build_status_handoff(domain: str, status: NodeStatus) -> dict[str, Any]:
+    """A failed domain still hands over its status, never a value.
+
+    Without this the consumer sees no entry at all and cannot tell "the upstream was
+    blocked" from "the upstream was never called".
+    """
+
+    return {
+        "from_domain": domain,
+        "layer_id": domain,
+        "status": status.value,
+        "claims": [],
+        "claims_truncated": 0,
+        "property_impacts": [],
+    }
+
+
+def handed_over_claims(
+    handoffs: Sequence[Mapping[str, Any]],
+) -> dict[str, Mapping[str, Any]]:
+    """Citation key -> the handed-over claim that key stands for.
+
+    Only one hop is citable. A claim whose subject already carries the prefix is a
+    relay: re-keying it would let ``upstream:upstream:...`` launder a value through
+    an intermediate domain.
+    """
+
+    table: dict[str, Mapping[str, Any]] = {}
+    for handoff in handoffs:
+        for claim in handoff["claims"]:
+            subject = str(claim["subject"])
+            if subject.startswith(UPSTREAM_REF_PREFIX):
+                continue
+            table[f"{UPSTREAM_REF_PREFIX}{subject}"] = claim
+    return table
+
+
+def handoff_subjects(handoffs: Sequence[Mapping[str, Any]]) -> frozenset[str]:
+    """Citation keys a consumer may use: ``upstream:`` plus the upstream subject."""
+
+    return frozenset(handed_over_claims(handoffs))
+
+
+def _comparable(value: Any) -> Any:
+    """Numbers compare numerically so 2900 and 2900.0 are not a rewrite."""
+
+    if isinstance(value, bool):
+        return value
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return str(value).strip().casefold() if value is not None else None
+
+
+def validate_handoff_refs(
+    proposal: LayerAssessment,
+    *,
+    domain: str,
+    allowed: Mapping[str, Mapping[str, Any]],
+) -> None:
+    """Reject claims that borrow another domain's authority without a handoff.
+
+    Three failures are caught: citing an ``upstream:`` subject this run never handed
+    over; restating a handed-over subject with a different value; and writing
+    another domain's subject directly, even when the number happens to match.
+    """
+
+    fabricated = tuple(
+        claim.subject
+        for claim in proposal.claims
+        if claim.subject.startswith(UPSTREAM_REF_PREFIX) and claim.subject not in allowed
+    )
+    if fabricated:
+        raise AgentBackendValidationError(
+            "Handoff reference is absent from this round's upstream_handoffs: "
+            + ", ".join(fabricated[:3])
+        )
+
+    rewritten = tuple(
+        claim.subject
+        for claim in proposal.claims
+        if claim.subject in allowed
+        and _comparable(claim.value) != _comparable(allowed[claim.subject]["value"])
+    )
+    if rewritten:
+        raise AgentBackendValidationError(
+            "Handoff reference restates the upstream value with a different number: "
+            + ", ".join(rewritten[:3])
+        )
+
+    foreign = tuple(
+        claim.subject
+        for claim in proposal.claims
+        if not claim.subject.startswith(UPSTREAM_REF_PREFIX)
+        and claim.subject.split(".", 1)[0] in TOOL_DEFINITIONS
+        and claim.subject.split(".", 1)[0] != domain
+    )
+    if foreign:
+        raise AgentBackendValidationError(
+            "Claim asserts another domain's fact without a handoff reference: "
+            + ", ".join(foreign[:3])
+        )
 
 
 def _previous_trace(state: RunState) -> Mapping[str, Any]:
@@ -263,7 +522,10 @@ LAYER_ROUTER_SYSTEM_INSTRUCTION = (
     "你是 Layer Router。概念只输入一次。"
     "仅根据概念文字与工具职责决定调用哪些领域工具；证据检索由各子 Agent 自行完成。"
     "可选工具：" + ", ".join(TOOL_DEFINITIONS) + "。"
-    "每个工具由其 Domain Pack 定义职责；未注册领域不得调用；低风阻外观属于 body。\n"
+    "五个设计域为 body、powertrain、cabin、chassis、adas；powertrain 合并电驱、电池与热管理；"
+    "ee 是跨域底座（不占五域之一），在涉及架构、算力、网络、OTA 或冗余时调用。"
+    "每个工具由其 Domain Pack 定义职责；未注册领域不得调用；低风阻外观属于 body。"
+    "每个领域最多调用一次；上游与下游的先后顺序由平台按依赖链编排，不需要你排序。\n"
     "reasoning 必须给出工程选择依据：说明为何调用这些领域、哪些概念线索触发了它们，"
     "以及为何其它领域不需要本次分析，不得只复述概念。\n"
     "每个 tool_calls.arguments.focus 必须是具体的本领域架构关注点（含对象与权衡方向），"
@@ -272,8 +534,26 @@ LAYER_ROUTER_SYSTEM_INSTRUCTION = (
 )
 
 
+def _responses_output_text(data: dict[str, Any]) -> str:
+    text = data.get("output_text")
+    if isinstance(text, str) and text:
+        return text
+    parts: list[str] = []
+    for item in data.get("output") or []:
+        if item.get("type") != "message":
+            continue
+        for part in item.get("content") or []:
+            if part.get("type") in ("output_text", "text"):
+                parts.append(part.get("text", ""))
+    return "".join(parts)
+
+
 class HttpProviderAdapter(ProviderAdapter):
-    """OpenAI-compatible /chat/completions adapter for structured JSON output."""
+    """OpenAI-compatible adapter for structured JSON output.
+
+    Supports both /chat/completions endpoints and the Responses API
+    (``/responses``, as served by Azure AI Services).
+    """
 
     def __init__(
         self,
@@ -284,12 +564,14 @@ class HttpProviderAdapter(ProviderAdapter):
         model_version: str = DEFAULT_MODEL_VERSION,
         timeout_seconds: float = 60.0,
         verify: bool | str | ssl.SSLContext | None = None,
-        trust_env: bool = True,
+        trust_env: bool = False,
     ) -> None:
         self.api_key = api_key.strip().strip('"').strip("'")
-        url = base_url.strip().strip('"').strip("'").rstrip("/")
-        if not url.endswith("/chat/completions"):
-            url = url + "/chat/completions"
+        url = base_url.strip().strip('"').strip("'")
+        path = urlparse(url).path.rstrip("/")
+        self.is_responses = path.endswith("/responses")
+        if not self.is_responses and not path.endswith("/chat/completions"):
+            url = url.rstrip("/") + "/chat/completions"
         self.base_url = url
         self.model_id = model_id.strip().strip('"').strip("'")
         self.model_version = model_version
@@ -316,24 +598,31 @@ class HttpProviderAdapter(ProviderAdapter):
             payload["repair_errors"] = list(request.repair_errors)
             payload["repair_candidate"] = request.repair_candidate
 
-        messages = [
-            {
-                "role": "system",
-                "content": (
-                    request.system_instruction
-                    + "\n只输出一个 JSON 对象，且必须符合下面的 JSON Schema：\n"
-                    + json.dumps(request.output_schema, ensure_ascii=False)
-                ),
-            },
-            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
-        ]
-        body: dict[str, Any] = {
-            "model": self.model_id,
-            "messages": messages,
-            "temperature": 0,
-            "max_tokens": request.token_budget,
-            "response_format": {"type": "json_object"},
-        }
+        system_content = (
+            request.system_instruction
+            + "\n只输出一个 JSON 对象，且必须符合下面的 JSON Schema：\n"
+            + json.dumps(request.output_schema, ensure_ascii=False)
+        )
+        user_content = json.dumps(payload, ensure_ascii=False)
+        if self.is_responses:
+            body: dict[str, Any] = {
+                "model": self.model_id,
+                "instructions": system_content,
+                "input": user_content,
+                "max_output_tokens": request.token_budget,
+                "text": {"format": {"type": "json_object"}},
+            }
+        else:
+            body = {
+                "model": self.model_id,
+                "messages": [
+                    {"role": "system", "content": system_content},
+                    {"role": "user", "content": user_content},
+                ],
+                "temperature": 0,
+                "max_tokens": request.token_budget,
+                "response_format": {"type": "json_object"},
+            }
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
@@ -352,9 +641,16 @@ class HttpProviderAdapter(ProviderAdapter):
                 raise last_error  # type: ignore[misc]
 
             response = await post()
-            if response.status_code == 400 and "response_format" in body:
-                body.pop("response_format")
-                response = await post()
+            for optional_param in (
+                "text",
+                "response_format",
+                "max_output_tokens",
+                "temperature",
+                "max_tokens",
+            ):
+                if response.status_code == 400 and optional_param in body:
+                    body.pop(optional_param)
+                    response = await post()
             if response.is_redirect:
                 location = response.headers.get("location", "")
                 host = httpx.URL(location).host if location else "unknown"
@@ -366,15 +662,46 @@ class HttpProviderAdapter(ProviderAdapter):
                 raise RuntimeError(
                     f"LLM HTTP {response.status_code}: {response.text}"
                 ) from None
-            content = response.json()["choices"][0]["message"]["content"]
+            data = response.json()
+            if self.is_responses:
+                if data.get("status") == "incomplete":
+                    raise RuntimeError(
+                        "LLM response incomplete: "
+                        f"incomplete_details={data.get('incomplete_details')}; "
+                        "raise the agent token budget."
+                    )
+                content = _responses_output_text(data)
+                if not content:
+                    raise RuntimeError(
+                        "LLM returned no text output "
+                        f"(status={data.get('status')}, "
+                        f"incomplete_details={data.get('incomplete_details')})."
+                    )
+            else:
+                content = data["choices"][0]["message"]["content"]
 
         text = content.strip()
         if text.startswith("```"):
             text = text.strip("`")
             if text.lower().startswith("json"):
                 text = text[4:].strip()
+        try:
+            structured = json.loads(text)
+        except json.JSONDecodeError as exc:
+            if self.is_responses:
+                details = (
+                    f"status={data.get('status')}, "
+                    f"incomplete_details={data.get('incomplete_details')}, "
+                    f"items={[(item.get('type'), item.get('status')) for item in data.get('output') or []]}"
+                )
+            else:
+                details = "chat-completions response"
+            raise RuntimeError(
+                f"LLM returned invalid JSON ({exc.msg} at char {exc.pos}); "
+                f"{details} length={len(text)} tail={text[-120:]!r}"
+            ) from None
         return ProviderResponse(
-            structured_output=json.loads(text),
+            structured_output=structured,
             model_version=self.model_version,
         )
 
@@ -389,6 +716,7 @@ def _definition(
     model_id: str,
     model_version: str,
     token_budget: int = 4096,
+    timeout_seconds: float = 60.0,
 ) -> AgentDefinition:
     return AgentDefinition(
         agent_id=agent_id,
@@ -403,6 +731,7 @@ def _definition(
         tool_allowlist=frozenset(TOOL_DEFINITIONS),
         token_budget=token_budget,
         max_schema_repairs=3,
+        timeout_seconds=timeout_seconds,
     )
 
 
@@ -416,6 +745,8 @@ def create_layer_agent_node(
     model_version: str = DEFAULT_MODEL_VERSION,
     rag: RAGProvider | None = None,
     token_budget: int = 4096,
+    timeout_seconds: float = 60.0,
+    claim_contract_repair: bool = False,
 ) -> Callable[[RunState], dict[str, Any]]:
     """Build the layer_agent node.
 
@@ -449,9 +780,12 @@ def create_layer_agent_node(
             model_id=model_id,
             model_version=model_version,
             token_budget=token_budget,
+            timeout_seconds=timeout_seconds,
         )
     )
+    rule_contracts = core_rule_inputs_by_domain()
     for name, tool in TOOL_DEFINITIONS.items():
+        contract = render_rule_input_contract(name, rule_contracts)
         agents.register(
             _definition(
                 agent_id=tool.agent_id,
@@ -463,6 +797,7 @@ def create_layer_agent_node(
                     + render_domain_pack(DOMAIN_PACKS[name])
                     + "\n"
                     + render_domain_detail(name)
+                    + ("\n" + contract if contract else "")
                     + "\n"
                     + SHARED_RULES
                     + "\n"
@@ -476,6 +811,7 @@ def create_layer_agent_node(
                 model_id=model_id,
                 model_version=model_version,
                 token_budget=token_budget,
+                timeout_seconds=timeout_seconds,
             )
         )
 
@@ -496,17 +832,28 @@ def create_layer_agent_node(
         concept: str,
         call: ToolCall,
         *,
+        handoffs: Mapping[str, Mapping[str, Any]],
         feedback: list[dict[str, Any]],
         previous_claims: list[dict[str, Any]],
         revision_round: int,
-    ) -> tuple[dict[str, Any], dict[str, Any] | None, NodeStatus]:
+    ) -> tuple[
+        dict[str, Any], dict[str, Any] | None, NodeStatus, dict[str, Any] | None
+    ]:
         tool = TOOL_DEFINITIONS.get(call.tool_name)
         if tool is None:
             return (
                 {"tool_name": call.tool_name, "arguments": call.arguments, "status": "unknown_tool"},
                 None,
                 NodeStatus.BLOCKED,
+                None,
             )
+
+        upstream_handoffs = [
+            dict(handoffs[upstream])
+            for upstream in HANDOFF_DEPS[call.tool_name]
+            if upstream in handoffs
+        ]
+        handed_over = handed_over_claims(upstream_handoffs)
 
         focus = str(call.arguments.get("focus", ""))
         hits = rag.retrieve(f"{concept}\n{focus}", domain=call.tool_name) if rag else ()
@@ -521,36 +868,119 @@ def create_layer_agent_node(
             }
             for hit in hits
         ]
-        result = await executor.execute(
-            agent_id=tool.agent_id,
-            agent_version=LAYER_AGENT_VERSION,
-            task_input={
-                "concept": concept,
-                "focus": focus,
-                "rag_context": rag_context,
-                "conflict_feedback": feedback,
-                "previous_claims": previous_claims,
-                "revision_round": revision_round,
-            },
-            context=build_task_context(
-                state, allowed_evidence={hit.evidence_id: hit.version for hit in hits}
-            ),
+        required = tuple(rule_contracts.get(call.tool_name, ()))
+        task_context = build_task_context(
+            state, allowed_evidence={hit.evidence_id: hit.version for hit in hits}
         )
+        task_input: dict[str, Any] = {
+            "concept": concept,
+            "focus": focus,
+            "rag_context": rag_context,
+            "upstream_handoffs": upstream_handoffs,
+            "conflict_feedback": feedback,
+            "previous_claims": previous_claims,
+            "revision_round": revision_round,
+            "required_claims": list(required),
+        }
+        try:
+            result = await executor.execute(
+                agent_id=tool.agent_id,
+                agent_version=LAYER_AGENT_VERSION,
+                task_input=task_input,
+                context=task_context,
+            )
+            if isinstance(result.proposal, ToolAgentProposal):
+                validate_handoff_refs(
+                    result.proposal, domain=call.tool_name, allowed=handed_over
+                )
+        except AgentBackendValidationError as exc:
+            trace = {
+                "status": NodeStatus.BLOCKED.value,
+                "summary": "",
+                "directives": [],
+                "evidence_refs": [],
+                "rag_context": rag_context,
+                "upstream_handoffs": [
+                    {"from_domain": item["from_domain"], "status": item["status"]}
+                    for item in upstream_handoffs
+                ],
+                "error": str(exc),
+                "reason": "handoff_contract_violation",
+            }
+            return (
+                {
+                    "tool_name": call.tool_name,
+                    "arguments": call.arguments,
+                    "status": NodeStatus.BLOCKED.value,
+                },
+                trace,
+                NodeStatus.BLOCKED,
+                build_status_handoff(call.tool_name, NodeStatus.BLOCKED),
+            )
+
+        missing: tuple[str, ...] = ()
+        if isinstance(result.proposal, ToolAgentProposal):
+            missing = missing_rule_inputs(
+                call.tool_name,
+                [claim.subject for claim in result.proposal.claims],
+                required,
+            )
+            if missing and claim_contract_repair:
+                repair_input = {
+                    **task_input,
+                    "previous_claims": [
+                        claim.model_dump(mode="json")
+                        for claim in result.proposal.claims
+                    ],
+                    "missing_claims": list(missing),
+                }
+                try:
+                    repaired = await executor.execute(
+                        agent_id=tool.agent_id,
+                        agent_version=LAYER_AGENT_VERSION,
+                        task_input=repair_input,
+                        context=task_context,
+                    )
+                    if isinstance(repaired.proposal, ToolAgentProposal):
+                        validate_handoff_refs(
+                            repaired.proposal, domain=call.tool_name, allowed=handed_over
+                        )
+                        remaining = missing_rule_inputs(
+                            call.tool_name,
+                            [claim.subject for claim in repaired.proposal.claims],
+                            required,
+                        )
+                        if len(remaining) < len(missing):
+                            result = repaired
+                            missing = remaining
+                except AgentBackendValidationError:
+                    pass
+
         trace: dict[str, Any] | None = None
+        handoff: dict[str, Any] | None = None
         if isinstance(result.proposal, ToolAgentProposal):
             assessment = result.proposal.model_dump(mode="json", exclude_unset=True)
+            handoff = build_handoff(call.tool_name, result.proposal)
             trace = {
                 "status": result.status.value,
                 "summary": result.proposal.summary,
                 "directives": [],
                 "evidence_refs": [ref.evidence_id for ref in result.proposal.evidence_refs],
                 "rag_context": rag_context,
+                "upstream_handoffs": [
+                    {"from_domain": item["from_domain"], "status": item["status"]}
+                    for item in upstream_handoffs
+                ],
                 "assessment": assessment,
+                "missing_rule_inputs": list(missing),
             }
+        else:
+            handoff = build_status_handoff(call.tool_name, result.status)
         return (
             {"tool_name": call.tool_name, "arguments": call.arguments, "status": result.status.value},
             trace,
             result.status,
+            handoff,
         )
 
     async def layer_agent_node(state: RunState) -> dict[str, Any]:
@@ -594,36 +1024,63 @@ def create_layer_agent_node(
                 "layer_regeneration" if regeneration_targets else "layer_router"
             )
 
-        results = await asyncio.gather(
-            *(
-                run_tool(
-                    state,
-                    concept,
-                    call,
-                    feedback=(
-                        _feedback_for(state, call.tool_name)
-                        if regeneration_targets
-                        else []
-                    ),
-                    previous_claims=(
-                        _claims_from_result(previous_results.get(call.tool_name))
-                        if regeneration_targets
-                        else []
-                    ),
-                    revision_round=revision_round if regeneration_targets else 0,
-                )
-                for call in calls
-            )
-        )
+        calls_by_name: dict[str, ToolCall] = {}
+        duplicates: list[str] = []
+        ordered: list[ToolCall] = []
+        for call in calls:
+            if call.tool_name in calls_by_name:
+                if call.tool_name not in duplicates:
+                    duplicates.append(call.tool_name)
+                continue
+            calls_by_name[call.tool_name] = call
+            ordered.append(call)
+
+        waves = plan_tool_waves([call.tool_name for call in ordered])
+        ledger = dict(state["coverage"].get("layer_handoff_ledger") or {})
+        frozen = {name: item for name, item in ledger.items() if name not in calls_by_name}
 
         tool_calls: list[dict[str, Any]] = []
         tool_results: dict[str, Any] = {}
         statuses: list[NodeStatus] = []
-        for call, (call_trace, result_trace, call_status) in zip(calls, results):
-            tool_calls.append(call_trace)
-            statuses.append(call_status)
-            if result_trace is not None:
-                tool_results[call.tool_name] = result_trace
+        handoffs: dict[str, dict[str, Any]] = {}
+        wave_trace: list[list[str]] = []
+        truncated: list[str] = []
+        for wave in waves:
+            available = {**frozen, **handoffs}
+            wave_results = await asyncio.gather(
+                *(
+                    run_tool(
+                        state,
+                        concept,
+                        calls_by_name[name],
+                        handoffs=available,
+                        feedback=(
+                            _feedback_for(state, name) if regeneration_targets else []
+                        ),
+                        previous_claims=(
+                            _claims_from_result(previous_results.get(name))
+                            if regeneration_targets
+                            else []
+                        ),
+                        revision_round=revision_round if regeneration_targets else 0,
+                    )
+                    for name in wave
+                )
+            )
+            wave_trace.append(list(wave))
+            for name, (call_trace, result_trace, call_status, handoff) in zip(
+                wave, wave_results
+            ):
+                tool_calls.append(call_trace)
+                statuses.append(call_status)
+                if result_trace is not None:
+                    tool_results[name] = result_trace
+                if handoff is not None:
+                    handoffs[name] = handoff
+                    if handoff.get("claims_truncated"):
+                        truncated.append(name)
+
+        ledger.update(handoffs)
 
         new_assessments = {
             name: result["assessment"]
@@ -654,9 +1111,14 @@ def create_layer_agent_node(
                 "tool_results": merged_results,
                 "regeneration_targets": list(regeneration_targets),
                 "revision_round": revision_round,
+                "handoff_waves": wave_trace,
+                "duplicate_tool_calls": duplicates,
+                "frozen_handoffs": sorted(frozen),
+                "truncated_handoffs": truncated,
             },
             "layer_agent_tool_calls": tool_calls,
             "layer_agent_assessments": merged_assessments,
+            "layer_handoff_ledger": ledger,
             "conflict_regeneration_requested": False,
             "conflict_targets": (),
         }

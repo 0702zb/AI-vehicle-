@@ -40,10 +40,10 @@ DOMAIN_DETAILS: dict[str, DomainDetail] = {
         ),
         interfaces=(
             "chassis: 轮距、轮胎规格、悬架硬点、轮跳包络",
-            "energy: 电池包包络、安装点、密封与底部防护",
-            "thermal: 前舱散热负荷、进风面积、风道与出风",
+            "powertrain: 电池包包络、安装点、密封与底部防护",
+            "powertrain: 前舱散热负荷、进风面积、风道与出风",
             "adas: 传感器安装区、FOV 遮挡、清洁与加热需求",
-            "interior: 门洞、顶棚、玻璃与座椅固定点",
+            "cabin: 门洞、顶棚、玻璃与座椅固定点",
             "ee: 线束主干路径、过孔与维修断开位置",
         ),
         self_checks=(
@@ -63,8 +63,8 @@ DOMAIN_DETAILS: dict[str, DomainDetail] = {
         ),
         standards=("SAE J1100", "UN R26/R11/R46/R48", "GB 11566/15086/9656", "FMVSS 216a"),
     ),
-    "interior": DomainDetail(
-        domain_id="interior",
+    "cabin": DomainDetail(
+        domain_id="cabin",
         chinese_name="座舱与用户体验",
         responsibility=(
             "座椅约束、H 点/坐姿/踏板/方向盘、进出便利性、视野、HMI、储物与行李空间、驻车场景、"
@@ -80,9 +80,9 @@ DOMAIN_DETAILS: dict[str, DomainDetail] = {
         ),
         interfaces=(
             "body: 门洞、顶棚、玻璃、座椅固定点",
-            "energy: 地板抬升、中央通道、包体凸起",
+            "powertrain: 地板抬升、中央通道、包体凸起",
             "chassis: 前围、踏板、前轮心与地板倾角",
-            "thermal: HVAC 体积、风道、出风口与除霜",
+            "powertrain: HVAC 体积、风道、出风口与除霜",
             "ee: 座舱算力、屏幕供电与网络",
             "adas: DMS 安装区与眼椭圆覆盖",
         ),
@@ -118,9 +118,9 @@ DOMAIN_DETAILS: dict[str, DomainDetail] = {
         ),
         interfaces=(
             "body: 轮罩、轮跳包络、悬架塔与副车架硬点",
-            "energy: 电池质量、位置、安装点与防护",
-            "drive: 峰值扭矩、转速、传动比与悬置包络",
-            "thermal: 制动冷却与轮罩气流",
+            "powertrain: 电池质量、位置、安装点与防护",
+            "powertrain: 峰值扭矩、转速、传动比与悬置包络",
+            "powertrain: 制动冷却与轮罩气流",
             "ee/adas: EPS/ESC/EPB 控制、纵横控制请求与冗余",
             "mass: 整备质量、GVW 与轴荷",
         ),
@@ -141,86 +141,50 @@ DOMAIN_DETAILS: dict[str, DomainDetail] = {
         ),
         standards=("UN R13-H/R79/R63", "GB 7063", "FMVSS 105/126"),
     ),
-    "drive": DomainDetail(
-        domain_id="drive",
-        chinese_name="动力",
+    "powertrain": DomainDetail(
+        domain_id="powertrain",
+        chinese_name="动力总成（电驱/电池/热管理）",
         responsibility=(
-            "电机、逆变器、减速器、电驱桥、四驱/扭矩矢量、动力性、电驱效率、NVH、悬置接口、"
-            "热损耗与扭矩安全。"
+            "电机、逆变器、减速器、电驱桥与扭矩矢量；电池系统、高压架构、充电与能量管理；"
+            "电池/电驱/HVAC/充电热管理与冷却回路；动力性、效率、热负荷与质量接口。"
         ),
         parameter_bands=(
-            "峰值功率 100–350 kW",
-            "持续功率为峰值的 40–60 %",
-            "峰值扭矩 200–500 N·m",
-            "最高转速 16000–20000 rpm；基速 4000–6000 rpm",
-            "减速比 8–12:1",
+            "峰值功率 100–350 kW；持续功率为峰值的 40–60 %",
+            "峰值扭矩 200–500 N·m；最高转速 16000–20000 rpm；减速比 8–12:1",
             "峰值效率 95–97 %；循环平均效率 88–93 %",
+            "可用能量 40–120 kWh；可用窗口 90–96 %",
+            "包体质量 300–800 kg；包体高度 100–170 mm",
+            "电压平台 350–400 V 或 600–800 V；峰值快充 50–150 kW 或 200–350 kW",
+            "电芯工作窗口 15–35 °C；包内温差 ≤5 K",
+            "座舱制冷 5–8 kW；PTC 4–6 kW；热泵 COP 2–3",
+            "散热器能力 10–30 kW；冷却液流量 10–30 L/min",
         ),
         interfaces=(
-            "energy: 峰值放电功率、电压平台、持续功率与 C-rate",
-            "mass: 整备质量、GVW 与驱动轴荷",
-            "body: 前后舱电驱包络与悬置点",
-            "chassis: 半轴、差速器、轮胎附着与悬置",
-            "thermal: 冷却能力与温度窗口",
-            "ee/adas: 逆变器控制、HVIL 与纵向扭矩请求",
+            "body: 电驱包络、电池包包络、安装点、密封、底部防护与前端进风",
+            "chassis: 电池质量分布、安装硬点、半轴/差速器扭矩与制动冷却",
+            "ee: 逆变器控制、HVIL、BMS 通信、充电控制与 OBC/DC-DC",
+            "adas: 扭矩请求接口、传感器加热与散热预算",
+            "cabin: 地板抬升、HVAC 体积、风道与除霜",
+            "mass: 包体质量、整备质量、GVW 与轴荷",
         ),
         self_checks=(
             "电池功率闭合且电压平台唯一",
             "轮端扭矩与附着极限同时成立",
-            "持续功率与热负荷匹配",
+            "持续功率与热负荷匹配，每个热负荷带工况",
             "循环效率口径与能耗模型一致",
-            "不宣称电池、结构或热系统结论",
+            "离地间隙按满载口径，法规只写风险与检查项",
+            "claim subject 使用 powertrain.drive_/powertrain.energy_/powertrain.thermal_ 前缀",
         ),
         rule_ids=(
-            "RULE-PWR-401/402/311/312",
-            "RULE-THM-401",
-            "RULE-FACT-401",
-            "RULE-PKG-151/311",
-            "RULE-INT-411/421",
-        ),
-        standards=("ISO 26262", "ISO 21448", "UN R100"),
-    ),
-    "energy": DomainDetail(
-        domain_id="energy",
-        chinese_name="能量与充电",
-        responsibility=(
-            "电池系统、高压架构、OBC/DC 快充、能量管理、可用能量与续航、热接口、热扩散防护、"
-            "碰撞断电、底部防护、包体安装与密封。"
-        ),
-        parameter_bands=(
-            "可用能量 40–120 kWh；可用窗口 90–96 %",
-            "包体质量 300–800 kg",
-            "质量能量密度 140–220 Wh/kg；体积能量密度 250–400 Wh/L",
-            "包体高度 100–170 mm",
-            "电压平台 350–400 V 或 600–800 V",
-            "峰值快充功率 50–150 kW 或 200–350 kW",
-        ),
-        interfaces=(
-            "body: 地板下包络、离地间隙、安装点、防护与充电口",
-            "chassis: 轴荷目标、安装硬点与副车架空间",
-            "drive: 峰值电功率、电压平台与效率地图",
-            "thermal: 冷却加热能力、温度窗与快充热管理",
-            "ee: BMS 通信、充电控制、OBC/DC-DC 与 12V",
-            "mass: 包体质量确认与轴荷",
-        ),
-        self_checks=(
-            "续航口径与工况明确",
-            "电压平台唯一",
-            "离地间隙按满载口径",
-            "快充区间按 10–80% 表达",
-            "法规只写风险与检查项",
-            "冷却需求量化并避免重复计重",
-        ),
-        rule_ids=(
-            "RULE-PKG-101/102",
+            "RULE-PKG-101/102/103/104/121/151/201/202/301/311",
             "RULE-SAF-101",
-            "RULE-THM-501/502",
+            "RULE-PWR-301/311/312/401/402/511",
+            "RULE-THM-401/501/502/311",
+            "RULE-FACT-101/401",
             "RULE-REG-501",
-            "RULE-PWR-401/402",
-            "RULE-INT-511",
-            "RULE-PWR-511",
+            "RULE-INT-121/411/421/511",
         ),
-        standards=("GB 38031", "UN R100", "GB/T 27930", "ISO 15118"),
+        standards=("GB 38031", "UN R100", "GB/T 27930", "ISO 15118", "ISO 26262"),
     ),
     "ee": DomainDetail(
         domain_id="ee",
@@ -241,9 +205,9 @@ DOMAIN_DETAILS: dict[str, DomainDetail] = {
         interfaces=(
             "adas: 传感器清单、数据率、算力与冗余",
             "chassis: 线控接口、时延与安全状态",
-            "drive: 电驱控制与扭矩安全",
-            "energy: HV→12V、充电通信与 BMS",
-            "thermal: 热执行器与传感器接口",
+            "powertrain: 电驱控制、扭矩安全与 HVIL",
+            "powertrain: HV→12V、充电通信、BMS 与 OBC/DC-DC",
+            "powertrain: 热执行器与传感器接口",
             "body: 灯光、门锁、雨刮负载与维修可达性",
         ),
         self_checks=(
@@ -260,45 +224,6 @@ DOMAIN_DETAILS: dict[str, DomainDetail] = {
             "RULE-VEH-811",
         ),
         standards=("ISO 26262", "ISO/SAE 21434", "UN R155/R156"),
-    ),
-    "thermal": DomainDetail(
-        domain_id="thermal",
-        chinese_name="热管理",
-        responsibility=(
-            "电池/电驱/HVAC/充电热管理、热泵/PTC/余热回收、冷却液回路、热策略边界、"
-            "热仿真与测试需求。"
-        ),
-        parameter_bands=(
-            "电芯工作窗口 15–35 °C；包内温差 ≤5 K",
-            "座舱制冷 5–8 kW",
-            "PTC 制热 4–6 kW；热泵 COP 2–3",
-            "散热器能力 10–30 kW",
-            "冷却液流量 10–30 L/min",
-            "逆变器结温上限 150–175 °C",
-        ),
-        interfaces=(
-            "energy: 电池热负荷、温度窗与热扩散防护",
-            "drive: 电机/逆变器损耗与冷却边界",
-            "ee: OBC/DC-DC/域控热负荷与控制",
-            "body: 前端开口、格栅、底部气流与隔热",
-            "interior: HVAC 风量、出风温度与除霜",
-            "chassis: 制动热负荷与轮边空间",
-        ),
-        self_checks=(
-            "每个热负荷声明带工况与来源",
-            "温度窗引用 energy 输入",
-            "低温衰减与续航影响明确",
-            "前端风量需求量化",
-            "热扩散只写抑制与验证",
-            "单点失效与维修性声明",
-        ),
-        rule_ids=(
-            "RULE-THM-501/502/401/311",
-            "RULE-PKG-121",
-            "RULE-INT-121",
-            "RULE-PWR-401",
-        ),
-        standards=("GB 38031", "ISO 26262", "SAE J1517"),
     ),
     "adas": DomainDetail(
         domain_id="adas",
@@ -319,10 +244,10 @@ DOMAIN_DETAILS: dict[str, DomainDetail] = {
         interfaces=(
             "ee: 算力、带宽、电源冗余与 OTA 安全",
             "chassis: 线控转向/制动、响应与冗余",
-            "drive: 扭矩请求与响应",
+            "powertrain: 扭矩请求与响应",
             "body: 传感器安装、FOV 与清洁",
-            "interior: HMI、DMS 与接管提示",
-            "thermal/energy: 加热/散热预算与功耗对续航影响",
+            "cabin: HMI、DMS 与接管提示",
+            "powertrain: 加热/散热预算与功耗对续航影响",
         ),
         self_checks=(
             "等级、ODD、MRM 与冗余闭环",
