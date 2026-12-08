@@ -20,12 +20,19 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from concept_platform.artifacts import ArtifactStore
 from concept_platform.engineering_knowledge import DOMAIN_PACKS
+from concept_platform.key_metrics import (
+    coerce_scalar,
+    complete_key_metric_claims,
+    kpi_subjects,
+    label_for_subject,
+    load_key_metrics,
+)
 from concept_platform.state import NodeStatus, RunState
 
 DEFAULT_RULE_FILE = (
     Path(__file__).resolve().parents[2] / "docs" / "agent-knowledge" / "conflict_rules.yaml"
 )
-MAX_REGENERATION_ROUNDS = 3
+MAX_REGENERATION_ROUNDS = 2
 LAYER_DOMAINS = frozenset(DOMAIN_PACKS)
 PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 TEMPLATE_FIELD_RE = re.compile(r"\{([^{}]+)\}")
@@ -49,6 +56,7 @@ class RuleSpec(BaseModel):
     rationale: str = ""
     expression: str = Field(min_length=1)
     inputs: tuple[str, ...] = ()
+    text_inputs: tuple[str, ...] = ()
     params: dict[str, Any] = Field(default_factory=dict)
     standard_ref: str = ""
     reason_template: str = ""
@@ -61,6 +69,14 @@ class RuleSpec(BaseModel):
         check = raw.get("check") or {}
         if not isinstance(check, Mapping) or "expr" not in check:
             raise ValueError(f"Rule {raw.get('id')} has no check.expr.")
+        inputs = tuple(check.get("inputs") or ())
+        text_inputs = tuple(check.get("text_inputs") or ())
+        unknown_text = [name for name in text_inputs if name not in inputs]
+        if unknown_text:
+            raise ValueError(
+                f"Rule {raw.get('id')} declares text_inputs outside check.inputs: "
+                + ", ".join(unknown_text)
+            )
         return cls(
             id=str(raw["id"]),
             category=str(raw.get("category", "C6_INTERFACE_GAP")),
@@ -70,8 +86,13 @@ class RuleSpec(BaseModel):
             title=str(raw.get("title", "")),
             rationale=str(raw.get("rationale", "")),
             expression=" ".join(str(check["expr"]).split()),
-            inputs=tuple(check.get("inputs") or ()),
-            params={key: value for key, value in check.items() if key != "expr"},
+            inputs=inputs,
+            text_inputs=text_inputs,
+            params={
+                key: value
+                for key, value in check.items()
+                if key not in ("expr", "text_inputs")
+            },
             standard_ref=str(raw.get("standard_ref", "")),
             reason_template=str(raw.get("reason_template", "")),
             pass_template=str(raw.get("pass_template", "")),
@@ -113,6 +134,7 @@ class ConflictRecord(BaseModel):
 
     conflict_id: str
     rule_id: str
+    title: str = ""
     category: str
     severity: str
     domains: tuple[str, ...]
@@ -139,6 +161,7 @@ class RuleEngineOutcome(BaseModel):
     affected_domains: tuple[str, ...]
     unaffected_domains: tuple[str, ...]
     evaluated_claims: dict[str, Any]
+    platform_default_inputs: tuple[str, ...] = ()
 
 
 def _consistency(left: float, right: float, pct: float) -> bool:
@@ -339,7 +362,9 @@ def _format_inputs(input_values: Mapping[str, Any]) -> str:
     parts: list[str] = []
     for key, value in input_values.items():
         unit = _unit_for(key)
-        parts.append(f"{key}={value}" + (f" {unit}" if unit else ""))
+        parts.append(
+            f"{label_for_subject(key)}={value}" + (f" {unit}" if unit else "")
+        )
     return "，".join(parts) if parts else "无可用输入"
 
 
@@ -358,9 +383,9 @@ def _unknown_reason(rule: RuleSpec, missing: Sequence[str], reason_code: str) ->
         hint = (
             f"；{rule.unknown_hint}"
             if rule.unknown_hint
-            else f"；本条归入 {rule.category}，等待输入补齐后复评"
+            else f"；本条归入 {rule.category}，请领域 Agent 给出具体数值后复评"
         )
-        return "缺少输入：" + ", ".join(missing) + hint + "。"
+        return "缺少输入：" + ", ".join(label_for_subject(name) for name in missing) + hint + "。"
     return f"无法判定：{reason_code}。"
 
 
@@ -380,7 +405,29 @@ class ConflictRuleEngine:
         data = yaml.safe_load(target.read_text(encoding="utf-8"))
         if not isinstance(data, Mapping):
             raise ValueError("Conflict rule file must contain a mapping.")
-        return cls(data)
+        engine = cls(data)
+        engine._validate_against_key_metrics(kpi_subjects(load_key_metrics()))
+        return engine
+
+    def _validate_against_key_metrics(self, subjects: frozenset[str]) -> None:
+        """Every rule input must be a declared key metric or a class parameter.
+
+        This is the guard that keeps the rule catalog and the agent claim
+        contract from drifting apart again.
+        """
+
+        external_prefixes = {"cls", "premise"}
+        violations = [
+            f"{rule.id}:{name}"
+            for rule in self.rules
+            for name in rule.inputs
+            if name.partition(".")[0] not in external_prefixes and name not in subjects
+        ]
+        if violations:
+            raise ValueError(
+                "Conflict rules reference subjects outside the vehicle key metrics "
+                "(docs/agent-knowledge/vehicle-kpis.yaml): " + ", ".join(violations)
+            )
 
     def build_values(
         self,
@@ -401,9 +448,10 @@ class ConflictRuleEngine:
                 continue
             domain = str(claim.get("domain") or claim.get("layer_id") or "")
             key = subject if "." in subject or not domain else f"{domain}.{subject}"
-            if claim.get("value") is None:
+            value = coerce_scalar(claim.get("value"))
+            if value is None:
                 continue
-            values[key] = claim["value"]
+            values[key] = value
         for key, value in (premises or {}).items():
             values[f"premise.{key}"] = value
         for key, value in values.get("variant", {}).items():
@@ -418,6 +466,7 @@ class ConflictRuleEngine:
         vehicle_class: str = "sedan",
         variant: str = "progressive",
         round_index: int = 0,
+        platform_default_inputs: Sequence[str] = (),
     ) -> RuleEngineOutcome:
         values = self.build_values(claims, premises, vehicle_class, variant)
         claim_records: dict[str, Mapping[str, Any]] = {}
@@ -444,20 +493,35 @@ class ConflictRuleEngine:
             missing: tuple[str, ...] = ()
             decision = "UNKNOWN"
             reason_code = ""
-            try:
-                tree = ast.parse(expression, mode="eval")
-                result = _evaluate_node(tree, values)
-                decision = "PASS" if result else "FAIL"
-                reason_code = "rule_relation_holds" if result else "rule_relation_violated"
-            except MissingInput as exc:
+            textual = tuple(
+                name
+                for name in rule.inputs
+                if isinstance(values.get(name), str) and name not in rule.text_inputs
+            )
+            if textual:
                 missing = tuple(
                     dict.fromkeys(
-                        [name for name in rule.inputs if name not in values] + [exc.name]
+                        [name for name in rule.inputs if name not in values] + list(textual)
                     )
                 )
-                reason_code = f"missing_input:{exc.name}"
-            except (SyntaxError, ValueError, TypeError, ZeroDivisionError) as exc:
-                reason_code = f"rule_evaluation_error:{type(exc).__name__}"
+                reason_code = f"non_numeric_input:{textual[0]}"
+            else:
+                try:
+                    tree = ast.parse(expression, mode="eval")
+                    result = _evaluate_node(tree, values)
+                    decision = "PASS" if result else "FAIL"
+                    reason_code = (
+                        "rule_relation_holds" if result else "rule_relation_violated"
+                    )
+                except MissingInput as exc:
+                    missing = tuple(
+                        dict.fromkeys(
+                            [name for name in rule.inputs if name not in values] + [exc.name]
+                        )
+                    )
+                    reason_code = f"missing_input:{exc.name}"
+                except (SyntaxError, ValueError, TypeError, ZeroDivisionError) as exc:
+                    reason_code = f"rule_evaluation_error:{type(exc).__name__}"
 
             input_values = {
                 name: values.get(name) for name in rule.inputs if name in values
@@ -525,6 +589,7 @@ class ConflictRuleEngine:
                 ConflictRecord(
                     conflict_id=f"CF-{rule.id}",
                     rule_id=rule.id,
+                    title=rule.title,
                     category=rule.category,
                     severity=rule.severity,
                     domains=rule.domains,
@@ -582,30 +647,8 @@ class ConflictRuleEngine:
             affected_domains=tuple(sorted(affected)),
             unaffected_domains=tuple(domain for domain in all_domains if domain not in affected),
             evaluated_claims=dict(values),
+            platform_default_inputs=tuple(platform_default_inputs),
         )
-
-
-def core_rule_inputs_by_domain(
-    data: Mapping[str, Any] | None = None,
-) -> dict[str, tuple[str, ...]]:
-    """Subjects that titled (core) rules expect each domain to declare."""
-
-    if data is None:
-        loaded = yaml.safe_load(DEFAULT_RULE_FILE.read_text(encoding="utf-8"))
-        data = loaded if isinstance(loaded, Mapping) else {}
-    result: dict[str, list[str]] = {}
-    for raw in data.get("rules") or ():
-        if not isinstance(raw, Mapping) or not raw.get("title"):
-            continue
-        check = raw.get("check") or {}
-        for name in check.get("inputs") or ():
-            domain = str(name).partition(".")[0]
-            if domain not in LAYER_DOMAINS:
-                continue
-            bucket = result.setdefault(domain, [])
-            if name not in bucket:
-                bucket.append(str(name))
-    return {domain: tuple(names) for domain, names in result.items()}
 
 
 def collect_claims(state: RunState) -> list[dict[str, Any]]:
@@ -651,6 +694,7 @@ class _CheckServiceBase:
             return CheckOutcome(
                 NodeStatus.BLOCKED, None, None, "No structured layer claims are available."
             )
+        claims, platform_defaults = complete_key_metric_claims(claims)
         coverage = state["coverage"]
         round_index = int(coverage.get("conflict_round") or 0)
         outcome = self._engine.evaluate(
@@ -659,6 +703,7 @@ class _CheckServiceBase:
             vehicle_class=str(coverage.get("vehicle_class") or "sedan"),
             variant=str(coverage.get("variant") or "progressive"),
             round_index=round_index,
+            platform_default_inputs=platform_defaults,
         )
         payload: dict[str, Any] = {
             "artifact_kind": self._artifact_kind,

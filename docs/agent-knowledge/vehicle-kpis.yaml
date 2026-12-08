@@ -1,0 +1,209 @@
+# ============================================================================
+# vehicle-kpis.yaml — 整车关键指标标准 v1.0 (2026-12-07)
+#
+# 定位：概念阶段每个领域子 Agent 只声明本表指标；conflict_rules.yaml 只校核
+#       本表指标。两者主体名一一对应，任何规则输入都必须出现在本表中
+#       （ConflictRuleEngine 加载时强制校验，防止再次出现"规则与声明对不上"）。
+#
+# 字段：
+#   subject   声明主体名（= claim subject，<domain>.<snake_case>）
+#   name      指标中文名（前端指标表逐行显示）
+#   unit      单位；无量纲为 "-"
+#   kind      number | bool | level（level 为文本等级，如 L2/L3）
+#   hint      口径与取值提示（注入子 Agent 契约）
+#   rules     消耗该指标的规则 ID（仅供审计；引擎校验以 conflict_rules.yaml 为准）
+#   fallback  平台兜底值：契约修复后仍缺失或为占位值时由平台注入
+#             （evidence_class=PLATFORM_DEFAULT，规则照常数值校核，绝不静默）
+#
+# 兜底值取各车型级别经验带的公共可接受中值（sedan/suv/mpv 均不违背规则）；
+# 它们是校核用假设，不是注册工程指标，需领域/DRE 确认。
+#
+# 设计原则：
+#   1. 只保留整车级锚点指标：尺寸、空间、能耗、电动化平台、智能化预算。
+#   2. 每个指标都有至少一条确定性规则校核，声明即被检查。
+#   3. 域内细碎指标（座椅骨架、风道体积、屏幕功耗等）不再进入声明表。
+# ============================================================================
+version: "1.0"
+updated: "2026-12-07"
+
+kpis:
+
+  body:
+    - subject: body.wheelbase_mm
+      name: 轴距
+      unit: mm
+      kind: number
+      hint: 外廓冻结值；底盘按此对齐硬点
+      rules: [RULE-PKG-114]
+      fallback: 2800
+    - subject: body.overall_width_mm
+      name: 整车宽度
+      unit: mm
+      kind: number
+      hint: 不含后视镜的整车最大宽度
+      rules: [RULE-PKG-113]
+      fallback: 1890
+    - subject: body.overall_height_mm
+      name: 整车高度
+      unit: mm
+      kind: number
+      hint: 空载状态、至车顶外表面
+      rules: [RULE-PKG-242]
+      fallback: 1620
+    - subject: body.cd
+      name: 风阻系数 Cd
+      unit: "-"
+      kind: number
+      hint: 目标工况 Cd，概念阶段 ASSUMED
+      rules: [RULE-AERO-101]
+      fallback: 0.29
+    - subject: body.min_ground_clearance_mm_gvw
+      name: 满载最小离地间隙
+      unit: mm
+      kind: number
+      hint: 满载（GVW）口径
+      rules: [RULE-PKG-102]
+      fallback: 160
+
+  cabin:
+    - subject: cabin.h30_mm
+      name: H30 坐高（SgRP 离地）
+      unit: mm
+      kind: number
+      hint: 与地板高度假设联动；须处于车型级别经验带内
+      rules: [RULE-PKG-201, RULE-PKG-242]
+      fallback: 300
+    - subject: cabin.h61_mm
+      name: 前排头部空间 H61
+      unit: mm
+      kind: number
+      hint: 沿 8° 后倾线由 SgRP 至顶棚测量
+      rules: [RULE-PKG-241, RULE-PKG-242]
+      fallback: 1000
+    - subject: cabin.luggage_volume_l
+      name: 行李厢容积
+      unit: L
+      kind: number
+      hint: ISO 3832 / VDA 口径
+      rules: [RULE-CAB-101]
+      fallback: 500
+
+  powertrain:
+    - subject: powertrain.drive_peak_power_kw
+      name: 电驱峰值功率
+      unit: kW
+      kind: number
+      hint: 电驱总成峰值功率（轮端前）
+      rules: [RULE-PWR-403]
+      fallback: 160
+    - subject: powertrain.energy_usable_kwh
+      name: 电池可用能量
+      unit: kWh
+      kind: number
+      hint: 可用窗口内能量，非总能量
+      rules: [RULE-PWR-403]
+      fallback: 60
+    - subject: powertrain.energy_consumption_kwh_100km
+      name: CLTC 综合能耗
+      unit: kWh/100km
+      kind: number
+      hint: 概念阶段估算值；续驶由可用能量推算展示
+      rules: [RULE-PWR-404]
+      fallback: 15.5
+    - subject: powertrain.energy_pack_bottom_clearance_mm_gvw
+      name: 电池包底部离地（满载）
+      unit: mm
+      kind: number
+      hint: 满载（GVW）口径，与车身离地前提比较
+      rules: [RULE-PKG-102]
+      fallback: 170
+    - subject: powertrain.hv_platform_v
+      name: 高压平台电压
+      unit: V
+      kind: number
+      hint: 400 V 或 800 V 平台二选一
+      rules: [RULE-PWR-402]
+      fallback: 400
+
+  chassis:
+    - subject: chassis.wheelbase_mm
+      name: 轴距（底盘实现值）
+      unit: mm
+      kind: number
+      hint: 必须与车身冻结轴距一致
+      rules: [RULE-PKG-114]
+      fallback: 2800
+    - subject: chassis.tire_outer_y_mm
+      name: 轮胎外缘半宽
+      unit: mm
+      kind: number
+      hint: 轮胎最外点至车辆中心线距离
+      rules: [RULE-PKG-113]
+      fallback: 940
+    - subject: chassis.steering_redundancy_defined
+      name: 转向冗余已声明
+      unit: "-"
+      kind: bool
+      hint: L3 及以上必须有双绕组/双回路方案
+      rules: [RULE-INT-311]
+      fallback: false
+    - subject: chassis.braking_redundancy_defined
+      name: 制动冗余已声明
+      unit: "-"
+      kind: bool
+      hint: L3 及以上必须有双回路/备份制动方案
+      rules: [RULE-INT-311]
+      fallback: false
+
+  adas:
+    - subject: adas.automation_level
+      name: 自动驾驶等级
+      unit: "-"
+      kind: level
+      hint: 文本等级（L2 / L2+ / L3）
+      rules: [RULE-INT-311]
+      fallback: "L2"
+    - subject: adas.required_compute_tops
+      name: 智驾算力需求
+      unit: TOPS
+      kind: number
+      hint: 功能清单对应的算力需求（含增长余量）
+      rules: [RULE-PWR-701]
+      fallback: 120
+    - subject: adas.sensor_raw_bandwidth_gbps
+      name: 传感器原始带宽
+      unit: Gbps
+      kind: number
+      hint: 摄像头/雷达/激光雷达原始数据合计
+      rules: [RULE-INT-701]
+      fallback: 2.5
+
+  ee:
+    - subject: ee.network_bandwidth_gbps
+      name: 骨干网带宽
+      unit: Gbps
+      kind: number
+      hint: 车载以太网骨干总带宽
+      rules: [RULE-INT-701]
+      fallback: 10
+    - subject: ee.adas_compute_tops
+      name: 智驾计算平台算力
+      unit: TOPS
+      kind: number
+      hint: 选定计算平台可用算力
+      rules: [RULE-PWR-701]
+      fallback: 150
+    - subject: ee.hv_platform_v
+      name: 高压平台电压（EE 口径）
+      unit: V
+      kind: number
+      hint: OBC/DC-DC 侧额定电压，必须与动力平台一致
+      rules: [RULE-PWR-402]
+      fallback: 400
+    - subject: ee.power_redundancy_defined
+      name: 供电冗余已声明
+      unit: "-"
+      kind: bool
+      hint: L3 及以上必须有双电源/通信冗余
+      rules: [RULE-INT-311]
+      fallback: false

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import mimetypes
 import os
 import sys
 import time
@@ -161,7 +162,148 @@ def _build_newflow_graph(store, manifest: str, idea_budget: int):
     return build_graph(checkpointer=InMemorySaver(), node_overrides=overrides)
 
 
-async def _newflow_payload(result: dict[str, Any], session: dict[str, Any]) -> dict[str, Any]:
+DOMAIN_ORDER = ("body", "cabin", "chassis", "powertrain", "adas", "ee")
+
+CORE_REPORT_SUBJECTS = (
+    "body.wheelbase_mm",
+    "body.overall_width_mm",
+    "body.overall_height_mm",
+    "body.min_ground_clearance_mm_gvw",
+    "cabin.h30_mm",
+    "cabin.h61_mm",
+    "cabin.luggage_volume_l",
+    "powertrain.drive_peak_power_kw",
+    "powertrain.energy_usable_kwh",
+    "powertrain.energy_consumption_kwh_100km",
+    "powertrain.hv_platform_v",
+    "adas.automation_level",
+)
+
+EVIDENCE_LABELS = {
+    "VERIFIED": "已核实",
+    "INFERRED": "推断",
+    "ASSUMED": "假设",
+    "PLATFORM_DEFAULT": "平台兜底",
+    "DERIVED": "推算",
+    "UNKNOWN": "未知",
+}
+
+REPORT_HERO = {"url": "/assets/report/hero.jpg", "caption": "整车外观示意（概念图占位）"}
+REPORT_GALLERY = [
+    {"url": "/assets/report/interior.jpg", "caption": "座舱布置示意（概念图占位）"},
+    {"url": "/assets/report/battery.jpg", "caption": "电池包布置示意（概念图占位）"},
+]
+
+
+def _clip_text(text: Any, limit: int = 240) -> str:
+    value = str(text or "").strip()
+    if len(value) <= limit:
+        return value
+    cut = value[:limit]
+    for separator in ("。", "；", ". ", "\n"):
+        index = cut.rfind(separator)
+        if index >= limit // 2:
+            return cut[: index + len(separator)].rstrip() + "…"
+    return cut.rstrip() + "…"
+
+
+def _display_value(value: Any) -> Any:
+    if isinstance(value, bool):
+        return "是" if value else "否"
+    return value
+
+
+def _metric_analysis(layer_trace: dict[str, Any], conflict_report: dict[str, Any] | None) -> dict[str, Any]:
+    from concept_platform.key_metrics import (
+        coerce_scalar,
+        key_metric_inputs_by_domain,
+        metric_payload,
+        metrics_by_domain,
+        subject_labels,
+    )
+
+    labels = subject_labels()
+    metric_table = {
+        metric.subject: metric for group in metrics_by_domain().values() for metric in group
+    }
+    required_subjects = {
+        name for names in key_metric_inputs_by_domain().values() for name in names
+    }
+    declared_claims: dict[str, dict[str, Any]] = {}
+    platform_defaults: list[str] = []
+    claims_read = 0
+    for tool_result in (layer_trace.get("tool_results") or {}).values():
+        if not isinstance(tool_result, dict):
+            continue
+        domain_claims = (tool_result.get("assessment") or {}).get("claims") or ()
+        claims_read += len(domain_claims)
+        for name in tool_result.get("platform_default_claims") or ():
+            platform_defaults.append(str(name))
+        for item in domain_claims:
+            if not isinstance(item, dict):
+                continue
+            subject = str(item.get("subject") or "")
+            if subject and item.get("value") is not None:
+                declared_claims.setdefault(subject, item)
+    for name in (conflict_report or {}).get("platform_default_inputs") or ():
+        platform_defaults.append(str(name))
+    for name in dict.fromkeys(platform_defaults):
+        if name in declared_claims:
+            continue
+        metric = metric_table.get(name)
+        if metric is None:
+            continue
+        declared_claims[name] = {
+            "domain": metric.domain,
+            "subject": name,
+            "value": metric.fallback,
+            "unit": metric.unit,
+            "evidence_class": "PLATFORM_DEFAULT",
+            "confidence": "LOW",
+            "statement": "没有领域声明具体值，平台按 KPI 标准经验中值参与数值校核；需领域/DRE 确认。",
+        }
+    key_metrics = metric_payload(declared_claims)
+    concrete_subjects = {
+        subject
+        for subject, claim in declared_claims.items()
+        if coerce_scalar(claim.get("value")) is not None
+    }
+    derived_range_km = None
+    usable = coerce_scalar(
+        declared_claims.get("powertrain.energy_usable_kwh", {}).get("value")
+    )
+    consumption = coerce_scalar(
+        declared_claims.get("powertrain.energy_consumption_kwh_100km", {}).get("value")
+    )
+    if isinstance(usable, (int, float)) and isinstance(consumption, (int, float)) and consumption > 0:
+        derived_range_km = round(usable / consumption * 100)
+        key_metrics.append(
+            {
+                "domain": "powertrain",
+                "subject": "powertrain.estimated_range_km",
+                "name": "CLTC 推算续驶（工具前估算）",
+                "unit": "km",
+                "kind": "derived",
+                "value": derived_range_km,
+                "declared": True,
+                "evidence_class": "DERIVED",
+                "confidence": "LOW",
+                "statement": "由可用能量 ÷ 综合能耗推算，仅用于概念阶段量级展示。",
+                "rules": [],
+            }
+        )
+    return {
+        "labels": labels,
+        "key_metrics": key_metrics,
+        "derived_range_km": derived_range_km,
+        "claims_read": claims_read,
+        "required_subjects": required_subjects,
+        "concrete_subjects": concrete_subjects,
+        "platform_default_names": list(dict.fromkeys(platform_defaults)),
+    }
+
+
+async def _load_run_material(result: dict[str, Any], session: dict[str, Any]) -> dict[str, Any]:
     store = session["store"]
     coverage = result.get("coverage") or {}
 
@@ -181,33 +323,154 @@ async def _newflow_payload(result: dict[str, Any], session: dict[str, Any]) -> d
             ideas.append(loaded)
     conflict = await load(coverage.get("conflict_report_ref"))
     conflict_report = conflict.get("report") if conflict else None
-    unknown_evaluations = [
-        item
-        for item in (conflict_report or {}).get("evaluations", ())
-        if item.get("decision") == "UNKNOWN"
-    ]
-    missing_all = sorted({
-        name
-        for item in unknown_evaluations
-        for name in item.get("missing_inputs") or ()
-    })
+    layer_trace = coverage.get("layer_agent_trace") or {}
+    return {
+        "coverage": coverage,
+        "description": description,
+        "ideas": [item.get("idea") for item in ideas if item],
+        "selected_idea": coverage.get("selected_idea") or {},
+        "layer_trace": layer_trace,
+        "conflict_report": conflict_report,
+        "conflict_round": (conflict or {}).get("round"),
+        "regenerated_domains": [
+            str(domain) for domain in layer_trace.get("regeneration_targets") or ()
+        ],
+        "metric": _metric_analysis(layer_trace, conflict_report),
+    }
+
+
+def _domain_results(
+    layer_trace: dict[str, Any], regenerated_domains: list[str] | tuple[str, ...]
+) -> list[dict[str, Any]]:
+    from concept_platform.key_metrics import domain_labels, subject_labels
+
+    labels = subject_labels()
+    domains = domain_labels()
+    tool_results = (layer_trace or {}).get("tool_results") or {}
+    rows: list[dict[str, Any]] = []
+    for domain in DOMAIN_ORDER:
+        result = tool_results.get(domain)
+        if not isinstance(result, dict):
+            continue
+        assessment = result.get("assessment") or {}
+        claims = []
+        for claim in assessment.get("claims") or ():
+            if not isinstance(claim, dict):
+                continue
+            subject = str(claim.get("subject") or "")
+            claims.append(
+                {
+                    "subject": subject,
+                    "name": labels.get(subject, subject),
+                    "value": _display_value(claim.get("value")),
+                    "unit": claim.get("unit") or "",
+                    "evidence_class": claim.get("evidence_class"),
+                    "upstream": subject.startswith("upstream:"),
+                }
+            )
+        rows.append(
+            {
+                "domain": domain,
+                "name": domains.get(domain, domain),
+                "status": result.get("status"),
+                "summary": str(assessment.get("summary") or result.get("error") or "").strip(),
+                "claims": claims,
+                "platform_default_claims": [
+                    labels.get(str(name), str(name))
+                    for name in result.get("platform_default_claims") or ()
+                ],
+                "missing_key_metrics": [
+                    labels.get(str(name), str(name))
+                    for name in result.get("missing_key_metrics") or ()
+                ],
+                "contract_repair_attempts": result.get("contract_repair_attempts") or 0,
+                "regenerated": domain in regenerated_domains,
+            }
+        )
+    return rows
+
+
+def _conflict_view(material: dict[str, Any]) -> dict[str, Any] | None:
+    from concept_platform.key_metrics import domain_labels, subject_labels
+
+    labels = subject_labels()
+    domains = domain_labels()
+    conflict_report = material.get("conflict_report")
+    if not conflict_report:
+        return None
+    evaluations = conflict_report.get("evaluations") or ()
+    unknown_evaluations = [item for item in evaluations if item.get("decision") == "UNKNOWN"]
+    missing_all = sorted(
+        {
+            name
+            for item in unknown_evaluations
+            for name in item.get("missing_inputs") or ()
+        }
+    )
     missing_by_domain: dict[str, int] = {}
     for name in missing_all:
         prefix = name.partition(".")[0]
         missing_by_domain[prefix] = missing_by_domain.get(prefix, 0) + 1
-
-    from concept_platform.rule_checks import core_rule_inputs_by_domain
-
-    required_subjects = {
-        name for names in core_rule_inputs_by_domain().values() for name in names
+    metric = material["metric"]
+    return {
+        "decision": conflict_report.get("decision"),
+        "round": material.get("conflict_round"),
+        "rule_count": len(evaluations),
+        "summary": conflict_report.get("summary"),
+        "next_actions": conflict_report.get("next_actions"),
+        "affected_domains": [
+            domains.get(str(item), str(item))
+            for item in conflict_report.get("affected_domains") or ()
+        ],
+        "unaffected_domains": [
+            domains.get(str(item), str(item))
+            for item in conflict_report.get("unaffected_domains") or ()
+        ],
+        "conflicts": conflict_report.get("conflicts") or [],
+        "material_evaluations": [
+            {**item, "domains": [domains.get(str(d), str(d)) for d in item.get("domains") or ()]}
+            for item in evaluations
+            if item.get("decision") == "PASS"
+        ],
+        "unknown_count": (conflict_report.get("summary") or {}).get(
+            "UNKNOWN", len(unknown_evaluations)
+        ),
+        "claims_read": metric["claims_read"],
+        "kpi_required": len(metric["required_subjects"]),
+        "kpi_declared": len(metric["required_subjects"] & metric["concrete_subjects"]),
+        "missing_inputs": [labels.get(name, name) for name in missing_all[:8]],
+        "missing_by_domain": {
+            domains.get(prefix, prefix): count for prefix, count in missing_by_domain.items()
+        },
+        "sample_unknowns": [
+            {
+                "rule_id": item.get("rule_id"),
+                "title": item.get("title") or item.get("subject"),
+                "reason": item.get("reason"),
+                "missing_inputs": [
+                    labels.get(name, name) for name in (item.get("missing_inputs") or ())[:3]
+                ],
+            }
+            for item in unknown_evaluations[:6]
+        ],
+        "regeneration": {
+            "rounds": material.get("conflict_round") or 0,
+            "targets": [domains.get(str(d), str(d)) for d in material.get("regenerated_domains") or ()],
+        },
     }
-    claimed_values = set((conflict_report or {}).get("evaluated_claims") or {})
-    layer_trace = coverage.get("layer_agent_trace") or {}
-    claims_read = sum(
-        len((tool_result.get("assessment") or {}).get("claims") or ())
-        for tool_result in (layer_trace.get("tool_results") or {}).values()
-        if isinstance(tool_result, dict)
+
+
+async def _newflow_payload(result: dict[str, Any], session: dict[str, Any]) -> dict[str, Any]:
+    from concept_platform.key_metrics import domain_labels
+
+    material = await _load_run_material(result, session)
+    metric = material["metric"]
+    coverage = material["coverage"]
+    conflict = _conflict_view(material)
+    domain_results = _domain_results(
+        material["layer_trace"], material["regenerated_domains"]
     )
+    decision = (conflict or {}).get("decision")
     interrupts = result.get("__interrupt__") or ()
     interrupt_value = interrupts[0].value if interrupts else None
     return {
@@ -224,47 +487,174 @@ async def _newflow_payload(result: dict[str, Any], session: dict[str, Any]) -> d
             key: value.value if hasattr(value, "value") else str(value)
             for key, value in (result.get("node_status") or {}).items()
         },
-        "description": description.get("document") if description else None,
+        "description": (material["description"] or {}).get("document"),
         "description_ref": coverage.get("description_ref"),
-        "ideas": [item.get("idea") for item in ideas if item],
-        "selected_idea": coverage.get("selected_idea"),
-        "layer_trace": coverage.get("layer_agent_trace") or {},
-        "conflict": (
-            {
-                "decision": conflict_report.get("decision"),
-                "round": conflict.get("round"),
-                "summary": conflict_report.get("summary"),
-                "next_actions": conflict_report.get("next_actions"),
-                "affected_domains": conflict_report.get("affected_domains"),
-                "unaffected_domains": conflict_report.get("unaffected_domains"),
-                "conflicts": conflict_report.get("conflicts"),
-                "material_evaluations": [
-                    item for item in conflict_report.get("evaluations", ())
-                    if item.get("decision") != "UNKNOWN"
-                ],
-                "unknown_count": (conflict_report.get("summary") or {}).get(
-                    "UNKNOWN", len(unknown_evaluations)
-                ),
-                "claims_read": claims_read,
-                "rule_inputs_required": len(required_subjects),
-                "rule_inputs_hit": len(required_subjects & claimed_values),
-                "missing_inputs": missing_all[:8],
-                "missing_by_domain": missing_by_domain,
-                "sample_unknowns": [
-                    {
-                        "rule_id": item.get("rule_id"),
-                        "title": item.get("title") or item.get("subject"),
-                        "reason": item.get("reason"),
-                        "missing_inputs": list(item.get("missing_inputs") or ())[:3],
-                    }
-                    for item in unknown_evaluations[:6]
-                ],
-            }
-            if conflict_report
-            else None
-        ),
+        "ideas": material["ideas"],
+        "selected_idea": material["selected_idea"] or None,
+        "domain_results": domain_results,
+        "gate": {
+            "passed": decision == "PASS",
+            "decision": decision,
+            "rounds": (conflict or {}).get("regeneration", {}).get("rounds", 0),
+            "max_rounds": 2,
+            "regenerated_domains": (conflict or {}).get("regeneration", {}).get("targets", []),
+        },
+        "layer_trace": material["layer_trace"],
+        "key_metrics": metric["key_metrics"],
+        "derived_range_km": metric["derived_range_km"],
+        "subject_labels": metric["labels"],
+        "domain_labels": domain_labels(),
+        "platform_default_claims": [
+            metric["labels"].get(name, name) for name in metric["platform_default_names"]
+        ],
+        "conflict": conflict,
         "artifact_dir": str(NEW_FLOW_ARTIFACT_DIR),
         "error": coverage.get("description_error") or coverage.get("idea_error"),
+    }
+
+
+def _build_concept_report(
+    material: dict[str, Any], license_result: dict[str, Any] | None
+) -> dict[str, Any]:
+    from concept_platform.key_metrics import domain_labels
+
+    coverage = material["coverage"]
+    doc = (material["description"] or {}).get("document") or {}
+    idea = material["selected_idea"] or {}
+    trace = material["layer_trace"]
+    conflict_report = material["conflict_report"] or {}
+    metric = material["metric"]
+    domains = domain_labels()
+    regenerated = set(material["regenerated_domains"])
+    domain_rows = []
+    for row in _domain_results(trace, material["regenerated_domains"]):
+        highlights = [
+            {
+                "name": claim["name"],
+                "value": claim["value"],
+                "unit": claim["unit"],
+                "evidence": EVIDENCE_LABELS.get(str(claim["evidence_class"]), claim["evidence_class"]),
+            }
+            for claim in row["claims"]
+            if not claim["upstream"] and claim["value"] is not None
+        ][:3]
+        domain_rows.append(
+            {
+                "domain": row["domain"],
+                "name": row["name"],
+                "status": row["status"],
+                "summary": _clip_text(row["summary"], 200),
+                "highlights": highlights,
+                "platform_defaults": len(row["platform_default_claims"]),
+                "regenerated": row["domain"] in regenerated,
+            }
+        )
+    metric_rows = [
+        {
+            "name": row["name"],
+            "value": row["value"],
+            "unit": "" if row["unit"] in ("", "-") else row["unit"],
+            "evidence": EVIDENCE_LABELS.get(str(row["evidence_class"]), row["evidence_class"]),
+        }
+        for row in metric["key_metrics"]
+        if row["subject"] in CORE_REPORT_SUBJECTS and row["declared"]
+    ]
+    if metric["derived_range_km"] is not None:
+        metric_rows.append(
+            {
+                "name": "CLTC 推算续驶",
+                "value": metric["derived_range_km"],
+                "unit": "km",
+                "evidence": "推算",
+            }
+        )
+    summary = conflict_report.get("summary") or {}
+    decision = conflict_report.get("decision")
+    decision_text = {
+        "PASS": "通过",
+        "OPEN_CONFLICT": "存在未决冲突",
+        "BLOCKED": "无法校核",
+    }.get(decision, decision or "未校核")
+    conflicts = [
+        {
+            "rule_id": item.get("rule_id"),
+            "title": item.get("title"),
+            "severity": item.get("severity"),
+            "domains": [domains.get(str(d), str(d)) for d in item.get("domains") or ()],
+            "reason": item.get("why"),
+        }
+        for item in conflict_report.get("conflicts") or ()
+    ]
+    rounds = material.get("conflict_round") or 0
+    abstract = (
+        f"基于「{idea.get('title') or doc.get('document_title') or '概念方案'}」，"
+        f"{len(domain_rows)} 个领域子 Agent 给出概念级架构与 {len(metric_rows)} 项核心指标；"
+        f"整车 {len(conflict_report.get('evaluations') or ())} 条跨域规则完成校核"
+        f"（定向再生 {rounds} 次），结论：{decision_text}。"
+    )
+    license_summary = None
+    if license_result:
+        license_summary = {
+            "version": license_result.get("version"),
+            "passed": license_result.get("passed"),
+            "summary": license_result.get("summary"),
+            "exceptions": [
+                {
+                    "rule_id": item.get("rule_id"),
+                    "title": item.get("title"),
+                    "decision": item.get("decision"),
+                    "reason": item.get("reason"),
+                }
+                for item in license_result.get("checks") or ()
+                if item.get("decision") != "PASS"
+            ][:4],
+        }
+    return {
+        "title": idea.get("title") or doc.get("document_title") or "概念设计报告",
+        "subtitle": "概念阶段整车方案精华报告",
+        "generated_at": time.strftime("%Y-%m-%d %H:%M"),
+        "idea_id": coverage.get("selected_idea_id") or idea.get("idea_id"),
+        "abstract": abstract,
+        "hero_image": REPORT_HERO,
+        "gallery": REPORT_GALLERY,
+        "overview": {
+            "positioning": _clip_text(doc.get("positioning"), 260),
+            "design_thesis": _clip_text(doc.get("design_thesis"), 320),
+        },
+        "concept": {
+            "title": idea.get("title"),
+            "principle": _clip_text(idea.get("design_principle"), 260),
+            "differentiators": list(idea.get("differentiators") or [])[:4],
+            "benefits": list(idea.get("benefits") or [])[:4],
+            "tradeoffs": list(idea.get("tradeoffs") or [])[:4],
+            "risks": list(idea.get("risks") or [])[:4],
+        },
+        "domains": domain_rows,
+        "metrics": metric_rows,
+        "conflict": {
+            "decision": decision,
+            "decision_text": decision_text,
+            "rounds": rounds,
+            "max_rounds": 2,
+            "summary": summary,
+            "rule_count": len(conflict_report.get("evaluations") or ()),
+            "conflicts": conflicts,
+            "affected_domains": [
+                domains.get(str(item), str(item))
+                for item in conflict_report.get("affected_domains") or ()
+            ],
+            "regenerated_domains": [
+                domains.get(str(item), str(item)) for item in regenerated
+            ],
+        },
+        "license": license_summary,
+        "risks": {
+            "items": list(idea.get("risks") or [])[:6],
+            "platform_defaults": [
+                metric["labels"].get(name, name)
+                for name in metric["platform_default_names"]
+            ][:12],
+        },
     }
 
 
@@ -310,6 +700,7 @@ def _handle_newflow(self, path: str) -> None:
                 "pending_writes": [],
             }
             result = asyncio.run(graph.ainvoke(initial, config))
+            session["last_result"] = result
             self._send_json(200, asyncio.run(_newflow_payload(result, session)))
             return
 
@@ -318,6 +709,47 @@ def _handle_newflow(self, path: str) -> None:
         if session is None:
             self._send_json(404, {"error": "Unknown thread_id"})
             return
+
+        if path in ("/api/newflow/report", "/api/newflow/license"):
+            result = session.get("last_result")
+            if result is None:
+                self._send_json(409, {"error": "该会话还没有运行结果。"})
+                return
+            coverage = result.get("coverage") or {}
+            decision = coverage.get("conflict_decision")
+            if decision != "PASS":
+                self._send_json(
+                    409,
+                    {
+                        "error": (
+                            f"整车校核未通过（{decision or '未校核'}），"
+                            "请先解决冲突后重新运行。"
+                        )
+                    },
+                )
+                return
+            if path.endswith("/license"):
+                from concept_platform.license_checks import evaluate_license
+                from concept_platform.rule_checks import collect_claims
+
+                claims = collect_claims(result)
+                if not claims:
+                    self._send_json(409, {"error": "缺少领域声明，无法进行 License 校对。"})
+                    return
+                license_result = evaluate_license(
+                    claims,
+                    vehicle_class=str(coverage.get("vehicle_class") or "sedan"),
+                    variant=str(coverage.get("variant") or "progressive"),
+                )
+                session["license_result"] = license_result
+                self._send_json(200, license_result)
+                return
+            material = asyncio.run(_load_run_material(result, session))
+            self._send_json(
+                200, _build_concept_report(material, session.get("license_result"))
+            )
+            return
+
         resume = payload.get("resume")
         if not isinstance(resume, dict):
             self._send_json(400, {"error": "resume object is required"})
@@ -325,6 +757,7 @@ def _handle_newflow(self, path: str) -> None:
         result = asyncio.run(
             session["graph"].ainvoke(Command(resume=resume), session["config"])
         )
+        session["last_result"] = result
         self._send_json(200, asyncio.run(_newflow_payload(result, session)))
     except Exception as exc:
         import traceback
@@ -455,12 +888,23 @@ class DemoHandler(BaseHTTPRequestHandler):
             "application/json; charset=utf-8",
         )
 
+    def _send_asset(self, path: str) -> None:
+        target = (WEB_DIR / path.lstrip("/")).resolve()
+        web_root = WEB_DIR.resolve()
+        if web_root not in target.parents or not target.is_file():
+            self._send_json(404, {"error": "not found"})
+            return
+        content_type = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+        self._send(200, target.read_bytes(), content_type)
+
     def do_GET(self) -> None:  # noqa: N802
         path = urlparse(self.path).path
         if path in ("/", "/index.html"):
             self._send(200, (WEB_DIR / "index.html").read_bytes(), "text/html; charset=utf-8")
         elif path == "/new_flow":
             self._send(200, (WEB_DIR / "index.html").read_bytes(), "text/html; charset=utf-8")
+        elif path.startswith("/assets/"):
+            self._send_asset(path)
         elif path == "/api/llm-check":
             self._handle_llm_check()
         elif path == "/api/orchestrator/info":
@@ -596,7 +1040,12 @@ class DemoHandler(BaseHTTPRequestHandler):
         if path in ("/api/orchestrate", "/api/orchestrate/select"):
             self._handle_orchestrate(path)
             return
-        if path in ("/api/newflow/start", "/api/newflow/resume"):
+        if path in (
+            "/api/newflow/start",
+            "/api/newflow/resume",
+            "/api/newflow/report",
+            "/api/newflow/license",
+        ):
             _handle_newflow(self, path)
             return
         self._send_json(404, {"error": "not found"})

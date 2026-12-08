@@ -1,0 +1,188 @@
+# ============================================================================
+# license_rules.yaml — 概念阶段法规/准入校对知识库 v1.0 (2026-12-08)
+#
+# 用途：前端「License 校对」按钮。与 conflict_rules.yaml 共用同一套安全
+#       AST 规则引擎（RuleSpec）与同一个声明来源 vehicle-kpis.yaml：
+#       规则输入只允许 24 项整车关键指标，因此校对结论中的数值与领域
+#       Agent 的输出逐项同源，不引入第二套指标体系。
+#
+# 与 conflict_rules.yaml 的分工：
+#   - conflict_rules.yaml 校核"方案自洽 / 预算 / 交接一致性"，FAIL 触发定向再生；
+#   - license_rules.yaml 校核"法规 / 准入前提"，只出结论与整改提示，不触发再生。
+#   两条规则集可以引用同一指标（例如能耗），但角度不同：前者检查域间关系，
+#   后者对照法规限值/准入内控门槛。
+#
+# 判定语义沿用规则引擎：
+#   PASS     输入齐全且满足法规/准入关系；
+#   FAIL     输入齐全但不满足，需要方案调整或申报策略复核；
+#   UNKNOWN  缺少指标声明，列出缺失项等待领域补齐。
+#
+# advisories 为概念阶段必须人工确认的文档级检查项（不参与数值计算），
+# 前端在「License 校对」面板底部作为待确认清单展示。
+# ============================================================================
+version: "1.0"
+updated: "2026-12-08"
+
+advisories:
+  - id: ADV-LGT-01
+    name: 外部照明与光信号装置
+    standard_ref: GB 4785-2019
+    phase: 造型/外廓冻结前
+    requirement: 前照灯、位置灯、转向灯、制动灯的安装高度、横向位置与可视角度需随外廓冻结同步校核；贯穿式灯带需满足配光与点亮面积要求。
+  - id: ADV-VIS-01
+    name: 间接视野（后视镜 / CMS）
+    standard_ref: GB 15084-2022
+    phase: 外廓冻结前
+    requirement: 外后视镜或电子后视镜（CMS）的视野包络与安装点需和车宽/车高联动；CMS 需完成失效模式与显示时延评估。
+  - id: ADV-CRS-01
+    name: 碰撞安全与约束系统
+    standard_ref: GB 11551-2014 / GB 20071-2006 / GB 26134-2010
+    phase: 总布置冻结前
+    requirement: 正碰、侧碰、车顶强度传力路径在布置阶段复核；约束系统（安全带、气囊）与座椅方案联动定义验证计划。
+  - id: ADV-BAT-01
+    name: 动力电池安全
+    standard_ref: GB 38031-2025
+    phase: 电池包方案定稿前
+    requirement: 热扩散、底部撞击、快充循环与振动试验计划需在包体方案冻结前锁定；包底防护与整车满载离地间隙联动。
+  - id: ADV-CHG-01
+    name: 充电系统兼容
+    standard_ref: GB/T 20234.1-2023 / GB/T 18487.1-2023
+    phase: 高压架构冻结前
+    requirement: 交流/直流充电接口按 400 V 或 800 V 平台选型；充电口位置、开启方式与充电功率能力需与高压平台一致。
+  - id: ADV-EMC-01
+    name: 电磁兼容
+    standard_ref: GB 34660-2017 / UN R10
+    phase: EE 架构冻结前
+    requirement: 区域控制器、高压部件与天线布置需预留屏蔽、滤波与接地策略；对外放电（V2L）功能需补做 EMC 评估。
+  - id: ADV-FS-01
+    name: 功能安全与网络安全
+    standard_ref: ISO 26262 / GB 44495-2024 / GB 44496-2024
+    phase: 功能定义与 EE 架构冻结前
+    requirement: L2+ 及以上功能需完成 HARA 与安全目标分解；OTA、远程控制与数据上传需完成网络安全与隐私合规评估。
+  - id: ADV-EDR-01
+    name: 事件数据记录系统（EDR）
+    standard_ref: GB 39732-2020
+    phase: 智驾功能冻结前
+    requirement: 具备 L2+ 辅助驾驶的车型需定义 EDR 数据项、触发条件与读取接口，并与智驾域控制器的数据记录方案对齐。
+
+rules:
+
+  # --------------------------------------------------------------------------
+  # 整车外廓与通过性
+  # --------------------------------------------------------------------------
+  - id: LIC-GB1589-01
+    category: L1_WHOLE_VEHICLE_DIMENSION
+    severity: MAJOR
+    domains: [body]
+    subject: overall_width_limit
+    title: 外廓宽度准入（GB 1589）
+    rationale: 乘用车外廓宽度超出国标限值无法完成公告与型式批准，必须在概念阶段随外廓冻结锁定。
+    check:
+      expr: "body.overall_width_mm <= {max_width_mm}"
+      inputs: [body.overall_width_mm]
+      max_width_mm: 2550
+    standard_ref: "GB 1589-2016 汽车、挂车及汽车列车外廓尺寸、轴荷及质量限值"
+    pass_template: "外廓宽度 {body.overall_width_mm} mm ≤ 2550 mm，满足 GB 1589 限值"
+    unknown_hint: 需车身域声明 body.overall_width_mm
+    reason_template: "外廓宽度 {body.overall_width_mm} mm 超过 GB 1589 限值 2550 mm，无法通过公告"
+
+  - id: LIC-GB1589-02
+    category: L1_WHOLE_VEHICLE_DIMENSION
+    severity: MAJOR
+    domains: [body]
+    subject: overall_height_limit
+    title: 外廓高度准入（GB 1589）
+    rationale: 高度超限直接触发公告整改；同时高度链与顶棚包络已在冲突规则中校核，此处对照法规上限。
+    check:
+      expr: "body.overall_height_mm <= {max_height_mm}"
+      inputs: [body.overall_height_mm]
+      max_height_mm: 4000
+    standard_ref: "GB 1589-2016 汽车、挂车及汽车列车外廓尺寸、轴荷及质量限值"
+    pass_template: "外廓高度 {body.overall_height_mm} mm ≤ 4000 mm，满足 GB 1589 限值"
+    unknown_hint: 需车身域声明 body.overall_height_mm
+    reason_template: "外廓高度 {body.overall_height_mm} mm 超过 GB 1589 限值 4000 mm，无法通过公告"
+
+  - id: LIC-PASS-01
+    category: L2_PASSABILITY_PREMISE
+    severity: MINOR
+    domains: [body]
+    subject: suv_ground_clearance_premise
+    title: SUV 满载通过性前提
+    rationale: 满载最小离地间隙不足会带来托底与底部防护风险，是电池包布置与底部防护设计的准入前提。
+    check:
+      expr: "body.min_ground_clearance_mm_gvw >= {min_ground_mm}"
+      inputs: [body.min_ground_clearance_mm_gvw]
+      min_ground_mm: 120
+    standard_ref: "SUV 通过性设计前提（满载 GVW 口径）；准入内控检查项，非强制法规限值"
+    pass_template: "满载最小离地间隙 {body.min_ground_clearance_mm_gvw} mm ≥ 120 mm，满足 SUV 通过性前提"
+    unknown_hint: 需车身域声明满载最小离地间隙 body.min_ground_clearance_mm_gvw
+    reason_template: "满载最小离地间隙 {body.min_ground_clearance_mm_gvw} mm 低于 120 mm 通过性前提，托底与底部防护风险升高"
+
+  # --------------------------------------------------------------------------
+  # 电动化平台与电池安全
+  # --------------------------------------------------------------------------
+  - id: LIC-EV-01
+    category: L3_EV_PLATFORM
+    severity: MINOR
+    domains: [powertrain]
+    subject: hv_platform_standard_value
+    title: 高压平台标准电压
+    rationale: 充电接口、OBC 与高压部件按标准平台开发；非标电压会失去货架件与充电兼容性。
+    check:
+      expr: "powertrain.hv_platform_v == 400 or powertrain.hv_platform_v == 800"
+      inputs: [powertrain.hv_platform_v]
+    standard_ref: "GB/T 18487.1-2023 / GB/T 20234 系列充电兼容前提（400 V 或 800 V 平台）"
+    pass_template: "高压平台 {powertrain.hv_platform_v} V 属于标准 400 V/800 V 平台，充电兼容前提成立"
+    unknown_hint: 需动力域声明 powertrain.hv_platform_v
+    reason_template: "高压平台 {powertrain.hv_platform_v} V 非标准 400 V/800 V 平台，需重新评估充电接口与部件选型"
+
+  - id: LIC-EV-02
+    category: L3_EV_PLATFORM
+    severity: MAJOR
+    domains: [powertrain, body]
+    subject: battery_bottom_protection
+    title: 电池包底部防护前提
+    rationale: 电池包底部撞击是电池安全法规的必测项，包底离地不足会让底部防护与整车离地间隙同时失守。
+    check:
+      expr: "powertrain.energy_pack_bottom_clearance_mm_gvw >= {pack_min_mm}"
+      inputs: [powertrain.energy_pack_bottom_clearance_mm_gvw]
+      pack_min_mm: 100
+    standard_ref: "GB 38031-2025 电池包底部撞击试验前提；托底风险准入内控"
+    pass_template: "电池包底部离地 {powertrain.energy_pack_bottom_clearance_mm_gvw} mm ≥ 100 mm，底部撞击防护前提成立"
+    unknown_hint: 需动力域声明电池包底部离地 powertrain.energy_pack_bottom_clearance_mm_gvw
+    reason_template: "电池包底部离地 {powertrain.energy_pack_bottom_clearance_mm_gvw} mm 低于 100 mm 防护前提，底部撞击试验风险升高"
+
+  - id: LIC-EV-03
+    category: L4_ENERGY_TAX_ACCESS
+    severity: MAJOR
+    domains: [powertrain]
+    subject: purchase_tax_consumption_limit
+    title: 购置税目录电耗参考限值
+    rationale: 2026—2027 年新能源车购置税减免要求纯电乘用车电耗不高于 GB 36980.1-2025 限值；此处按约 2 t 级车型取参考限值，概念阶段先做红线校核。
+    check:
+      expr: "powertrain.energy_consumption_kwh_100km <= {max_consumption_kwh_100km}"
+      inputs: [powertrain.energy_consumption_kwh_100km]
+      max_consumption_kwh_100km: 15.1
+    standard_ref: "GB 36980.1-2025 电动汽车能量消耗量限值 第1部分：乘用车（约 2 t 级参考值 15.1 kWh/100km）；工信部等 2025 年第 24 号公告购置税减免技术要求"
+    pass_template: "CLTC 能耗 {powertrain.energy_consumption_kwh_100km} kWh/100km ≤ 15.1 kWh/100km 参考限值，购置税目录电耗前提成立"
+    unknown_hint: 需动力域声明 CLTC 综合能耗 powertrain.energy_consumption_kwh_100km
+    reason_template: "CLTC 能耗 {powertrain.energy_consumption_kwh_100km} kWh/100km 超出约 2 t 级参考限值 15.1 kWh/100km，需按整备质量复核购置税目录资格"
+
+  # --------------------------------------------------------------------------
+  # 智能驾驶准入
+  # --------------------------------------------------------------------------
+  - id: LIC-ADAS-01
+    category: L5_ADAS_ACCESS
+    severity: MINOR
+    domains: [adas]
+    subject: automation_level_scope
+    title: 自动驾驶等级准入范围
+    rationale: 概念阶段只开放 L2–L3 的准入评估；等级超出范围意味着法规责任、冗余与验证体系都要升级。
+    check:
+      expr: "adas.automation_level == 'L2' or adas.automation_level == 'L2+' or adas.automation_level == 'L3'"
+      inputs: [adas.automation_level]
+      text_inputs: [adas.automation_level]
+    standard_ref: "GB/T 40429-2021 汽车驾驶自动化分级；L3 需叠加 UN R157 失效运行要求（见 conflict RULE-INT-311）"
+    pass_template: "自动驾驶等级 {adas.automation_level} 处于 L2–L3 准入评估范围"
+    unknown_hint: 需智驾域声明 adas.automation_level（L2 / L2+ / L3）
+    reason_template: "自动驾驶等级 {adas.automation_level} 超出 L2–L3 概念阶段准入评估范围，需升级法规与验证策略"

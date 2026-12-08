@@ -222,12 +222,53 @@ class StubRAG:
         )
 
 
+#: One demo value per vehicle KPI; None = wheelbase pair overridden by caller.
+KPI_DEMO_VALUES: dict[str, tuple[tuple[str, Any], ...]] = {
+    "body": (
+        ("body.wheelbase_mm", None),
+        ("body.overall_width_mm", 1890),
+        ("body.overall_height_mm", 1620),
+        ("body.cd", 0.30),
+        ("body.min_ground_clearance_mm_gvw", 160),
+    ),
+    "cabin": (
+        ("cabin.h30_mm", 300),
+        ("cabin.h61_mm", 1000),
+        ("cabin.luggage_volume_l", 480),
+    ),
+    "powertrain": (
+        ("powertrain.drive_peak_power_kw", 160),
+        ("powertrain.energy_usable_kwh", 60),
+        ("powertrain.energy_consumption_kwh_100km", 15.5),
+        ("powertrain.energy_pack_bottom_clearance_mm_gvw", 170),
+        ("powertrain.hv_platform_v", 400),
+    ),
+    "chassis": (
+        ("chassis.wheelbase_mm", None),
+        ("chassis.tire_outer_y_mm", 940),
+        ("chassis.steering_redundancy_defined", True),
+        ("chassis.braking_redundancy_defined", True),
+    ),
+    "adas": (
+        ("adas.automation_level", "L2+"),
+        ("adas.required_compute_tops", 120),
+        ("adas.sensor_raw_bandwidth_gbps", 2.5),
+    ),
+    "ee": (
+        ("ee.network_bandwidth_gbps", 10),
+        ("ee.adas_compute_tops", 150),
+        ("ee.hv_platform_v", 400),
+        ("ee.power_redundancy_defined", True),
+    ),
+}
+
+
 def layer_claim(domain: str, subject: str, value: Any) -> dict[str, Any]:
     return {
         "subject": subject,
         "value": value,
-        "unit": "mm" if "mm" in subject else "",
-        "baseline": "GVW",
+        "unit": "mm" if "_mm" in subject else "",
+        "baseline": "GVW" if subject.endswith("_gvw") else "concept",
         "evidence_class": "ASSUMED",
         "confidence": "LOW",
         "statement": f"{subject} is an ASSUMED concept-stage value from the {domain} domain.",
@@ -236,22 +277,10 @@ def layer_claim(domain: str, subject: str, value: Any) -> dict[str, Any]:
 
 def domain_output(domain: str, wheelbase: int | None = None) -> dict[str, Any]:
     claims: list[dict[str, Any]] = []
-    if domain == "body":
-        claims.append(layer_claim(domain, "body.wheelbase_mm", wheelbase or 2900))
-        claims.append(layer_claim(domain, "body.cd", 0.26))
-    elif domain == "chassis":
-        claims.append(layer_claim(domain, "chassis.wheelbase_mm", wheelbase or 2800))
-    elif domain == "powertrain":
-        claims.append(layer_claim(domain, "powertrain.energy_nominal_voltage_v", 400))
-        claims.append(layer_claim(domain, "powertrain.drive_nominal_voltage_v", 400))
-        claims.append(layer_claim(domain, "powertrain.thermal_hv_compressor_voltage_v", 400))
-        claims.append(layer_claim(domain, "powertrain.energy_pack_mass_kg", 500))
-    elif domain == "ee":
-        claims.append(layer_claim(domain, "ee.obc_output_v", 400))
-    elif domain == "cabin":
-        claims.append(layer_claim(domain, "cabin.h30_mm", 300))
-    elif domain == "adas":
-        claims.append(layer_claim(domain, "adas.automation_level", "L2"))
+    for subject, value in KPI_DEMO_VALUES.get(domain, ()):
+        if value is None:
+            value = wheelbase or (2900 if domain == "body" else 2800)
+        claims.append(layer_claim(domain, subject, value))
     return {
         **base_proposal(),
         "layer_id": domain,
@@ -416,15 +445,16 @@ async def test_full_front_to_conflict_flow_is_smooth(tmp_path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_missing_rule_subjects_trigger_one_contract_repair() -> None:
-    repaired = domain_output("body")
-    repaired["claims"].extend(
-        [
-            layer_claim("body", "body.underbody_length_mm", 4300),
-            layer_claim("body", "body.underbody_width_mm", 1600),
-            layer_claim("body", "body.wheel_arch_clearance_mm", 120),
-        ]
-    )
+async def test_missing_key_metrics_trigger_one_contract_repair() -> None:
+    complete = domain_output("body")
+    partial = {
+        **complete,
+        "claims": [
+            claim
+            for claim in complete["claims"]
+            if claim["subject"] in {"body.wheelbase_mm", "body.cd"}
+        ],
+    }
     adapter = MockProvider(
         [
             ProviderResponse(
@@ -437,8 +467,8 @@ async def test_missing_rule_subjects_trigger_one_contract_repair() -> None:
                 },
                 model_version="mock-v1",
             ),
-            ProviderResponse(structured_output=domain_output("body"), model_version="mock-v1"),
-            ProviderResponse(structured_output=repaired, model_version="mock-v1"),
+            ProviderResponse(structured_output=partial, model_version="mock-v1"),
+            ProviderResponse(structured_output=complete, model_version="mock-v1"),
         ]
     )
     node = create_layer_agent_node(
@@ -462,11 +492,125 @@ async def test_missing_rule_subjects_trigger_one_contract_repair() -> None:
     result = await node(state)
     assert result["node_status"]["layer_agent"] is NodeStatus.ASSUMPTION
     body = result["coverage"]["layer_agent_trace"]["tool_results"]["body"]
-    assert body["missing_rule_inputs"] == []
+    assert body["missing_key_metrics"] == []
     subjects = {claim["subject"] for claim in body["assessment"]["claims"]}
     assert {
         "body.wheelbase_mm",
-        "body.underbody_length_mm",
-        "body.underbody_width_mm",
-        "body.wheel_arch_clearance_mm",
+        "body.overall_width_mm",
+        "body.overall_height_mm",
+        "body.cd",
+        "body.min_ground_clearance_mm_gvw",
     } <= subjects
+
+
+@pytest.mark.asyncio
+async def test_unknown_values_trigger_one_contract_repair() -> None:
+    complete = domain_output("body")
+    placeholder = {
+        **complete,
+        "claims": [
+            {**claim, "value": "UNKNOWN"} for claim in complete["claims"]
+        ],
+    }
+    adapter = MockProvider(
+        [
+            ProviderResponse(
+                structured_output={
+                    **base_proposal(),
+                    "reasoning": "Only body is needed for this probe.",
+                    "tool_calls": [
+                        {"tool_name": "body", "arguments": {"focus": "package"}}
+                    ],
+                },
+                model_version="mock-v1",
+            ),
+            ProviderResponse(structured_output=placeholder, model_version="mock-v1"),
+            ProviderResponse(structured_output=complete, model_version="mock-v1"),
+        ]
+    )
+    node = create_layer_agent_node(
+        adapter=adapter, model_version="mock-v1", claim_contract_repair=True
+    )
+    state: RunState = {
+        "run_id": "repair-unknown-run",
+        "brief_version": "brief-v1",
+        "context_manifest_hash": MANIFEST,
+        "node_status": {},
+        "coverage": {
+            "project_id": PROJECT,
+            "concept_id": CONCEPT,
+            "selected_concept": "A concept that needs a body package study.",
+        },
+        "result_ids": [],
+        "approval_version": None,
+        "pending_writes": [],
+    }
+
+    result = await node(state)
+    body = result["coverage"]["layer_agent_trace"]["tool_results"]["body"]
+    assert body["missing_key_metrics"] == []
+    values = [claim["value"] for claim in body["assessment"]["claims"]]
+    assert all(value not in (None, "UNKNOWN") for value in values)
+
+
+@pytest.mark.asyncio
+async def test_placeholders_after_repair_get_platform_fallbacks() -> None:
+    complete = domain_output("body")
+    placeholder = {
+        **complete,
+        "claims": [
+            {**claim, "value": "UNKNOWN"} for claim in complete["claims"]
+        ],
+    }
+    adapter = MockProvider(
+        [
+            ProviderResponse(
+                structured_output={
+                    **base_proposal(),
+                    "reasoning": "Only body is needed for this probe.",
+                    "tool_calls": [
+                        {"tool_name": "body", "arguments": {"focus": "package"}}
+                    ],
+                },
+                model_version="mock-v1",
+            ),
+            ProviderResponse(structured_output=placeholder, model_version="mock-v1"),
+            ProviderResponse(structured_output=placeholder, model_version="mock-v1"),
+        ]
+    )
+    node = create_layer_agent_node(
+        adapter=adapter, model_version="mock-v1", claim_contract_repair=True
+    )
+    state: RunState = {
+        "run_id": "fallback-run",
+        "brief_version": "brief-v1",
+        "context_manifest_hash": MANIFEST,
+        "node_status": {},
+        "coverage": {
+            "project_id": PROJECT,
+            "concept_id": CONCEPT,
+            "selected_concept": "A concept with no committed body numbers.",
+        },
+        "result_ids": [],
+        "approval_version": None,
+        "pending_writes": [],
+    }
+
+    result = await node(state)
+    body = result["coverage"]["layer_agent_trace"]["tool_results"]["body"]
+    assert body["missing_key_metrics"] == []
+    assert body["contract_repair_attempts"] == 1
+    assert set(body["platform_default_claims"]) == {
+        "body.wheelbase_mm",
+        "body.overall_width_mm",
+        "body.overall_height_mm",
+        "body.cd",
+        "body.min_ground_clearance_mm_gvw",
+    }
+    fallback_values = {
+        claim["subject"]: claim
+        for claim in body["assessment"]["claims"]
+        if claim["evidence_class"] == "PLATFORM_DEFAULT"
+    }
+    assert set(fallback_values) == set(body["platform_default_claims"])
+    assert all(value["value"] not in (None, "UNKNOWN") for value in fallback_values.values())

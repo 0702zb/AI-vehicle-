@@ -4,12 +4,17 @@ import pytest
 
 from concept_platform.artifacts import LocalArtifactStore
 from concept_platform.engineering_knowledge import PROPERTY_RUBRICS
+from concept_platform.key_metrics import (
+    coerce_scalar,
+    key_metric_inputs_by_domain,
+    metric_payload,
+    metrics_by_domain,
+)
 from concept_platform.property_checks import PropertyCheckService, make_property_check_node
 from concept_platform.rule_checks import (
     ConflictRuleEngine,
     ConflictCheckService,
     RuleCheckService,
-    core_rule_inputs_by_domain,
     make_conflict_check_node,
     make_rule_check_node,
 )
@@ -65,10 +70,10 @@ def state_with_claims() -> RunState:
 
 def test_catalog_loads_all_rules_and_detects_wheelbase_conflict() -> None:
     engine = ConflictRuleEngine.from_file()
-    assert len(engine.rules) == 67
+    assert len(engine.rules) == 14
 
     outcome = engine.evaluate([])
-    assert outcome.summary["UNKNOWN"] == 67
+    assert outcome.summary["UNKNOWN"] == 14
 
     claims = [
         claim("body", "body.wheelbase_mm", 2900),
@@ -93,10 +98,8 @@ def test_pass_and_unknown_reasons_are_readable() -> None:
     claims = [
         claim("body", "body.wheelbase_mm", 2900),
         claim("chassis", "chassis.wheelbase_mm", 2900),
-        claim("powertrain", "powertrain.drive_nominal_voltage_v", 400),
-        claim("powertrain", "powertrain.energy_nominal_voltage_v", 400),
-        claim("powertrain", "powertrain.thermal_hv_compressor_voltage_v", 400),
-        claim("ee", "ee.obc_output_v", 800),
+        claim("powertrain", "powertrain.hv_platform_v", 400),
+        claim("ee", "ee.hv_platform_v", 800),
     ]
     outcome = engine.evaluate(claims)
 
@@ -110,31 +113,28 @@ def test_pass_and_unknown_reasons_are_readable() -> None:
     assert voltage.decision == "FAIL"
     assert "电压平台不一致" in voltage.reason
 
-    envelope = next(item for item in outcome.evaluations if item.rule_id == "RULE-PKG-101")
-    assert envelope.decision == "UNKNOWN"
-    assert "缺少输入" in envelope.reason
-    assert "powertrain.energy_pack_length_mm" in envelope.reason
-    assert envelope.missing_inputs
+    clearance = next(item for item in outcome.evaluations if item.rule_id == "RULE-PKG-102")
+    assert clearance.decision == "UNKNOWN"
+    assert "缺少输入" in clearance.reason
+    assert "满载最小离地间隙" in clearance.reason
+    assert "body.min_ground_clearance_mm_gvw" in clearance.missing_inputs
 
 
-def test_non_core_rules_get_generic_pass_reason_and_class_defaults_resolve() -> None:
+def test_class_defaults_resolve_for_band_rules() -> None:
     engine = ConflictRuleEngine.from_file()
     claims = [
-        claim("chassis", "chassis.tire_outer_y_mm", 1800),
-        claim("body", "body.fender_outer_y_mm", 1900),
+        claim("body", "body.cd", 0.26),
         claim("cabin", "cabin.h30_mm", 300),
-        claim("powertrain", "powertrain.energy_pack_top_vs_floor_delta_mm", 20),
     ]
-    outcome = engine.evaluate(claims, premises={"floor_rise_budget_mm": 30})
+    outcome = engine.evaluate(claims)
 
-    fender = next(item for item in outcome.evaluations if item.rule_id == "RULE-PKG-113")
-    assert fender.decision == "PASS"
-    assert "校核通过" in fender.reason
-    assert "chassis.tire_outer_y_mm=1800 mm" in fender.reason
+    cd = next(item for item in outcome.evaluations if item.rule_id == "RULE-AERO-101")
+    assert cd.decision == "PASS"
+    assert "处于车型级别" in cd.reason
 
     h30 = next(item for item in outcome.evaluations if item.rule_id == "RULE-PKG-201")
     assert h30.decision == "PASS"
-    assert "H30 300 mm 处于车型级别带内" in h30.reason
+    assert "H30 300 mm 处于车型级别" in h30.reason
 
 
 @pytest.mark.asyncio
@@ -156,7 +156,13 @@ async def test_conflict_check_node_writes_detailed_report(tmp_path) -> None:
     )
     report = await store.get_json(coverage["conflict_report_ref"])
     assert report["artifact_kind"] == "conflict_report"
-    assert len(report["report"]["evaluations"]) == 67
+    assert len(report["report"]["evaluations"]) == 14
+    assert report["report"]["summary"]["UNKNOWN"] == 0
+    defaults = report["report"]["platform_default_inputs"]
+    assert defaults
+    assert "body.cd" in defaults
+    assert "body.wheelbase_mm" not in defaults
+    assert "chassis.wheelbase_mm" not in defaults
     conflict = next(
         item
         for item in report["report"]["conflicts"]
@@ -187,7 +193,7 @@ async def test_rule_check_node_clears_user_request_and_records_summary(tmp_path)
     assert patch["coverage"]["rule_check_conflicts"] >= 1
     report = await store.get_json(patch["coverage"]["rule_check_report_ref"])
     assert report["artifact_kind"] == "rule_check_report"
-    assert len(report["report"]["evaluations"]) == 67
+    assert len(report["report"]["evaluations"]) == 14
 
 
 @pytest.mark.asyncio
@@ -237,34 +243,166 @@ async def test_property_check_node_aggregates_all_eight_rubrics(tmp_path) -> Non
     assert report["report"]["records"][0]["evaluation_dimensions"]
 
 
-def test_core_rule_inputs_by_domain_follows_rule_catalog() -> None:
-    mapping = core_rule_inputs_by_domain()
+def test_key_metrics_and_rules_cover_each_other() -> None:
+    mapping = key_metric_inputs_by_domain()
 
     assert "body.wheelbase_mm" in mapping["body"]
     assert "chassis.wheelbase_mm" in mapping["chassis"]
-    assert "powertrain.energy_pack_length_mm" in mapping["powertrain"]
+    assert "powertrain.energy_pack_bottom_clearance_mm_gvw" in mapping["powertrain"]
     assert "cabin.h30_mm" in mapping["cabin"]
     assert "adas.automation_level" in mapping["adas"]
-    assert "ee.obc_output_v" in mapping["ee"]
-    external = {
-        "premise.min_ground_clearance_mm_gvw",
-        "mass.gvw_kg",
-        "tool.range_km",
-    }
+    assert "ee.hv_platform_v" in mapping["ee"]
+
     declared = {name for names in mapping.values() for name in names}
-    assert not (external & declared)
+    engine = ConflictRuleEngine.from_file()
+    rule_inputs = {
+        name
+        for rule in engine.rules
+        for name in rule.inputs
+        if not name.startswith(("cls.", "premise."))
+    }
+    # No rule may reference a subject outside the KPI standard, and every KPI
+    # must be checked by at least one rule: declaration and checking stay paired.
+    assert rule_inputs <= declared
+    assert declared <= rule_inputs
+
+
+def test_rule_inputs_outside_key_metrics_are_rejected(tmp_path) -> None:
+    rules = tmp_path / "rules.yaml"
+    rules.write_text(
+        "\n".join(
+            [
+                "version: '9.9'",
+                "rules:",
+                "  - id: RULE-BAD-001",
+                "    category: C6_INTERFACE_GAP",
+                "    severity: MINOR",
+                "    domains: [body]",
+                "    subject: rogue_metric",
+                "    check:",
+                "      expr: 'body.wheelbase_mm >= body.rogue_metric_mm'",
+                "      inputs: [body.wheelbase_mm, body.rogue_metric_mm]",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="outside the vehicle key metrics"):
+        ConflictRuleEngine.from_file(rules)
 
 
 def test_null_claim_value_counts_as_missing_input() -> None:
     outcome = ConflictRuleEngine.from_file().evaluate(
         [
-            claim("powertrain", "energy_pack_mass_kg", None),
-            claim("mass", "battery_mass_contribution_kg", 620.0),
+            claim("powertrain", "powertrain.energy_pack_bottom_clearance_mm_gvw", None),
+            claim("body", "body.min_ground_clearance_mm_gvw", 160),
         ]
     )
     evaluation = next(
-        item for item in outcome.evaluations if item.rule_id == "RULE-FACT-101"
+        item for item in outcome.evaluations if item.rule_id == "RULE-PKG-102"
     )
 
     assert evaluation.decision == "UNKNOWN"
-    assert "powertrain.energy_pack_mass_kg" in evaluation.missing_inputs
+    assert "powertrain.energy_pack_bottom_clearance_mm_gvw" in evaluation.missing_inputs
+
+
+def test_unknown_strings_never_pass_and_never_raise_type_errors() -> None:
+    engine = ConflictRuleEngine.from_file()
+    outcome = engine.evaluate(
+        [
+            claim("powertrain", "powertrain.energy_pack_bottom_clearance_mm_gvw", "UNKNOWN"),
+            claim("body", "body.min_ground_clearance_mm_gvw", "未知"),
+            claim("ee", "ee.adas_compute_tops", "UNKNOWN"),
+            claim("adas", "adas.required_compute_tops", "UNKNOWN"),
+        ]
+    )
+
+    clearance = next(item for item in outcome.evaluations if item.rule_id == "RULE-PKG-102")
+    compute = next(item for item in outcome.evaluations if item.rule_id == "RULE-PWR-701")
+    for evaluation in (clearance, compute):
+        assert evaluation.decision == "UNKNOWN"
+        assert evaluation.missing_inputs
+        assert "rule_evaluation_error" not in evaluation.reason_code
+    errors = [
+        item for item in outcome.evaluations
+        if item.reason_code.startswith("rule_evaluation_error")
+    ]
+    assert errors == []
+
+
+def test_numeric_strings_are_compared_numerically() -> None:
+    engine = ConflictRuleEngine.from_file()
+    outcome = engine.evaluate(
+        [
+            claim("body", "body.wheelbase_mm", "2900"),
+            claim("chassis", "chassis.wheelbase_mm", "2900 mm"),
+            claim("powertrain", "powertrain.hv_platform_v", "400 V"),
+            claim("ee", "ee.hv_platform_v", 400),
+        ]
+    )
+
+    wheelbase = next(item for item in outcome.evaluations if item.rule_id == "RULE-PKG-114")
+    voltage = next(item for item in outcome.evaluations if item.rule_id == "RULE-PWR-402")
+    assert wheelbase.decision == "PASS"
+    assert voltage.decision == "PASS"
+
+
+def test_bool_strings_feed_redundancy_implication() -> None:
+    engine = ConflictRuleEngine.from_file()
+    outcome = engine.evaluate(
+        [
+            claim("adas", "adas.automation_level", "L3"),
+            claim("chassis", "chassis.steering_redundancy_defined", "false"),
+            claim("chassis", "chassis.braking_redundancy_defined", "false"),
+            claim("ee", "ee.power_redundancy_defined", "否"),
+        ]
+    )
+
+    redundancy = next(item for item in outcome.evaluations if item.rule_id == "RULE-INT-311")
+    assert redundancy.decision == "FAIL"
+
+
+def test_coerce_scalar_normalizes_model_values() -> None:
+    assert coerce_scalar("2900") == 2900
+    assert coerce_scalar("2900 mm") == 2900
+    assert coerce_scalar("400 V") == 400
+    assert coerce_scalar("15.5 kWh/100km") == 15.5
+    assert coerce_scalar("true") is True
+    assert coerce_scalar("否") is False
+    assert coerce_scalar("L2+") == "L2+"
+    assert coerce_scalar("2650-3050") == "2650-3050"
+    for placeholder in ("UNKNOWN", "未知", "待定", "null", "", "  "):
+        assert coerce_scalar(placeholder) is None
+
+
+def test_metric_payload_marks_placeholders_undeclared() -> None:
+    rows = metric_payload(
+        {
+            "body.wheelbase_mm": {"value": "2900"},
+            "body.cd": {"value": "UNKNOWN"},
+        }
+    )
+    by_subject = {row["subject"]: row for row in rows}
+
+    assert by_subject["body.wheelbase_mm"]["declared"] is True
+    assert by_subject["body.wheelbase_mm"]["value"] == 2900
+    assert by_subject["body.wheelbase_mm"]["name"] == "轴距"
+    assert by_subject["body.cd"]["declared"] is False
+    assert by_subject["body.cd"]["value"] is None
+    assert by_subject["body.cd"]["name"] == "风阻系数 Cd"
+
+
+def test_platform_fallbacks_make_every_rule_decidable() -> None:
+    metrics = [metric for group in metrics_by_domain().values() for metric in group]
+    claims = [
+        {
+            "domain": metric.domain,
+            "subject": metric.subject,
+            "value": metric.fallback,
+        }
+        for metric in metrics
+    ]
+
+    outcome = ConflictRuleEngine.from_file().evaluate(claims)
+
+    assert outcome.summary["UNKNOWN"] == 0
+    assert outcome.summary["PASS"] == len(ConflictRuleEngine.from_file().rules)

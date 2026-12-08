@@ -13,50 +13,20 @@
 [2] 路由决策: orchestrator -> layer_agent
 [3] Layer Agent（路由 LLM）输出 JSON
 {
-  "status": "unknown",
-  "summary": "建议调用 body、chassis、energy、interior、drive、ee、thermal 七个领域工具，分别冻结车身气动与结构、底盘舒适性与机械冗余、快充与续航相关能源架构、二加一座舱与盲操作、城市通勤动力响应、车身及座舱电气架构、以及冬季热管理方案。",
-  "reasoning": "调用 body：概念明确提出短前后悬、长轴距、低风阻水滴形轮廓、隐藏式门把手和主动进气格栅，同时要求钢铝混合、可维修性及碰撞安全权衡，需要评估外形、覆盖件、结构材料与维修策略的架构影响。调用 chassis：概念要求城市低速滤振、转向响应和机械冗余，需分析悬架、转向、制动及冗余实现之间的舒适性、响应性、质量和成本取舍。调用 energy：概念将动力与快充便利性、城市短途使用联系起来，需分析电池系统、充电接口及能量补给架构的适配关注点。调用 interior：二加一布局、空间感受和少量物理按键以保障盲操作，直接触发座舱布置、人机工效、可达性与安全操作分析。调用 drive：概念提出动力围绕城市通勤展开，需要评估驱动系统的低速响应、效率、平顺性与系统复杂度。调用 ee：隐藏式门把手、主动进气格栅、物理按键以及机械冗余涉及执行器、供电、控制与故障降级架构，需要检查电气电子实现关注点。调用 thermal：概念明确要求冬季续航稳定性，并涉及快充和主动进气格栅，需要分析电池、乘员舱及相关部件的热管理架构与效率取舍。不调用 adas：概念未提出驾驶辅助、感知、决策或执行功能；其机械冗余和盲操作要求分别由 chassis、ee、interior 覆盖。各工具需自行检索证据，本路由不预设数值目标。",
+  "status": "supported",
+  "summary": "概念以文字描述为主，调用车身与底盘工具给出工程权衡建议。",
+  "reasoning": "概念强调轻量通勤与城市工况，需要 body 与 chassis 细化文字性建议。",
   "tool_calls": [
     {
       "tool_name": "body",
       "arguments": {
-        "focus": "评估短前后悬与长轴距下的车身架构、低风阻水滴形外形、隐藏式门把手和主动进气格栅；分析钢铝混合车身在碰撞载荷路径、连接与防腐、覆盖件更换及维修可达性之间的权衡。"
+        "focus": "低风阻轮廓与轻量化骨架的文字性权衡"
       }
     },
     {
       "tool_name": "chassis",
       "arguments": {
-        "focus": "分析城市低速工况下悬架滤振、车轮与车身运动控制、转向响应及机械冗余的底盘架构；明确舒适性、操稳响应、系统质量、可靠性和成本之间的取舍。"
-      }
-    },
-    {
-      "tool_name": "energy",
-      "arguments": {
-        "focus": "分析面向高频短途通勤和快充便利性的电池系统、充电接口及能量补给架构；关注可用能量、充电适配、寿命、质量和成本之间的工程权衡，不设定未经冻结的数值目标。"
-      }
-    },
-    {
-      "tool_name": "interior",
-      "arguments": {
-        "focus": "评估二加一座舱的乘员布置、上下车路径、空间感受、视野与储物组织；分析保留少量物理按键对盲操作可达性、误操作风险、界面复杂度和制造成本的影响。"
-      }
-    },
-    {
-      "tool_name": "drive",
-      "arguments": {
-        "focus": "分析城市低速、高频短途场景下驱动系统的起步响应、低速平顺性、能量效率、再生制动协调和系统复杂度；关注动力体验、续航、质量与成本之间的架构取舍。"
-      }
-    },
-    {
-      "tool_name": "ee",
-      "arguments": {
-        "focus": "分析隐藏式门把手、主动进气格栅、物理按键及关键机械冗余相关的执行器供电、控制网络、故障诊断和降级策略；关注电气复杂度、可用性、失效安全与成本。"
-      }
-    },
-    {
-      "tool_name": "thermal",
-      "arguments": {
-        "focus": "分析冬季电池续航稳定性、快充热约束、乘员舱采暖及主动进气格栅相关热管理架构；关注低温性能、充电效率、热舒适、能耗、部件质量和控制复杂度之间的权衡。"
+        "focus": "城市工况滤振与转向响应的文字性建议"
       }
     }
   ]
@@ -64,74 +34,20 @@
 [4.1] 车身子 Agent RAG 命中: ev-body-01
 [5.1] 车身子 Agent 输出 JSON
 {
-  "status": "assumption",
-  "summary": "车身采用短前后悬、长轴距的城市通勤舱架构，外形采用低风阻水滴形轮廓，并集成隐藏式门把手与主动进气格栅。BIW采用钢铝混合思路，重点保持连续碰撞传力通道，同时将连接、防腐、覆盖件更换和维修可达性纳入结构设计。主要工程取舍是以碰撞传力通道和可维修性约束轻量化及外形优化；该取舍假设混合材料连接与防腐方案可通过后续工程设计实现，当前未获得材料兼容性或试验数据。",
+  "status": "supported",
+  "domain": "body",
+  "summary": "车身设计以水滴形低风阻轮廓和隐藏式门把手为主，配合钢铝混合骨架按载荷路径选材。造型收益需要与模具、装配和维修可达性权衡；钢铝连接工艺与短前后悬的碰撞传力空间是主要工程约束。当前仅有文字描述，结论限于方向性可行，仍需碰撞与风洞验证。",
   "evidence_refs": [
     "ev-body-01"
   ],
-  "claims": [
-    {
-      "subject": "body.wheelbase_range",
-      "value": "2650–3050",
-      "unit": "mm",
-      "baseline": "Domain Pack轿车/SUV概念范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "车身轴距应在2650–3050 mm的概念范围内进行布置评估；概念文本未给出具体轴距。"
-    },
-    {
-      "subject": "body.overhang_architecture",
-      "value": "short_front_and_rear_overhangs",
-      "unit": null,
-      "baseline": "冻结概念文本",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "车身采用短前悬与短后悬的外廓架构，以支持长轴距和紧凑城市通勤舱形态。"
-    },
-    {
-      "subject": "body.aerodynamic_shape",
-      "value": "teardrop_low_drag_profile",
-      "unit": null,
-      "baseline": "冻结概念文本及ev-body-01",
-      "evidence_class": "INFERRED",
-      "confidence": "MEDIUM",
-      "statement": "外饰采用低风阻水滴形轮廓，并将低风阻目标与碰撞传力通道及可维修性进行权衡。"
-    },
-    {
-      "subject": "body.cd_range",
-      "value": "0.22–0.30",
-      "unit": null,
-      "baseline": "Domain Pack轿车概念范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "若按轿车型车身概念范围评估，Cd可参考0.22–0.30；概念文本未提供实测或设计值。"
-    },
-    {
-      "subject": "body.biw_material_strategy",
-      "value": "steel_aluminum_hybrid",
-      "unit": null,
-      "baseline": "冻结概念文本",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "BIW采用钢铝混合结构思路，需保持连续碰撞载荷路径，并对连接、防腐和材料兼容性进行专项确认。"
-    },
-    {
-      "subject": "body.repairability_strategy",
-      "value": "repairability_prioritized",
-      "unit": null,
-      "baseline": "冻结概念文本及ev-body-01",
-      "evidence_class": "VERIFIED",
-      "confidence": "HIGH",
-      "statement": "车身架构应优先保证碰撞传力通道与可维修性，并将覆盖件更换和维修可达性纳入结构设计。"
-    }
-  ],
   "property_impacts": [
     {
-      "property_id": "package_space",
-      "description": "短前后悬与长轴距架构将车身空间优先布置在轴距范围内，水滴形外廓、隐藏式门把手和主动进气格栅需要在外表面与局部结构中预留相应布置空间。",
-      "engineering_implications": "有利于形成紧凑外廓下的座舱空间感受，但前后端结构、开闭件机构和进气通道的空间分配仍需保持车身传力路径与维修可达性。",
+      "property_id": "mass",
+      "description": "钢铝混合骨架按载荷路径选材，理论上比全钢方案更利于减重。",
+      "engineering_implications": "减重收益取决于连接工艺与加强件数量，需与碰撞传力要求一并确认。",
       "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM"
+      "source_ids": [],
+      "confidence": "LOW"
     }
   ],
   "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
@@ -139,636 +55,20 @@
 [4.2] 底盘子 Agent RAG 命中: ev-chassis-01
 [5.2] 底盘子 Agent 输出 JSON
 {
-  "status": "assumption",
-  "summary": "底盘采用面向城市低速通勤的舒适性优先架构，悬架重点优化低速滤振和车轮—车身运动控制，转向系统重点保持直接响应，并保留机械冗余路径。受影响组件包括悬架、转向、制动、车轮轮胎及相关副车架硬点。工程取舍是在低速舒适性与转向响应之间进行平衡，偏软的滤振设定可能削弱车身控制，而更直接的响应可能增加路面冲击和系统成本。当前概念未冻结具体悬架、转向或制动冗余结构，相关架构仍需在给定边界条件下细化。",
+  "status": "supported",
+  "domain": "chassis",
+  "summary": "底盘设计以悬架几何、阻尼与转向匹配改善城市低速滤振和转向响应，并保留制动与转向冗余。长轴距和轻量化车身改变了簧载质量分布，需要在舒适性与侧倾支撑之间取舍。冗余机构会带来布置和质量代价；没有确定性动力学结果时，结论仅为方向性建议。",
   "evidence_refs": [
     "ev-chassis-01"
   ],
-  "claims": [
-    {
-      "subject": "chassis.low_speed_filtering_priority",
-      "value": true,
-      "unit": null,
-      "baseline": "概念A及ev-chassis-01",
-      "evidence_class": "VERIFIED",
-      "confidence": "HIGH",
-      "statement": "底盘架构应优先面向城市低速工况优化悬架滤振。"
-    },
-    {
-      "subject": "chassis.steering_response_priority",
-      "value": true,
-      "unit": null,
-      "baseline": "概念A及ev-chassis-01",
-      "evidence_class": "VERIFIED",
-      "confidence": "HIGH",
-      "statement": "底盘架构应保留城市低速工况下的转向响应特性。"
-    },
-    {
-      "subject": "chassis.mechanical_redundancy",
-      "value": "required",
-      "unit": null,
-      "baseline": "概念A",
-      "evidence_class": "VERIFIED",
-      "confidence": "HIGH",
-      "statement": "概念要求底盘保留机械冗余，但具体转向和制动冗余结构尚未确定。"
-    },
-    {
-      "subject": "chassis.wheelbase",
-      "value": "2650–3050",
-      "unit": "mm",
-      "baseline": "底盘参数假设范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "轴距当前仅有2650–3050 mm的假设概念范围，未形成冻结目标。"
-    },
-    {
-      "subject": "chassis.track_width",
-      "value": "1500–1650",
-      "unit": "mm",
-      "baseline": "底盘参数假设范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "轮距当前仅有1500–1650 mm的假设概念范围，未形成冻结目标。"
-    },
-    {
-      "subject": "chassis.suspension_travel",
-      "value": "前70–100；后80–110",
-      "unit": "mm",
-      "baseline": "底盘参数假设范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "悬架行程当前仅有前70–100 mm、后80–110 mm的假设概念范围，未形成验证结论。"
-    },
-    {
-      "subject": "chassis.steering_ratio",
-      "value": "13–17:1",
-      "unit": null,
-      "baseline": "底盘参数假设范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "转向传动比当前仅有13–17:1的假设概念范围，不能视为已确定的响应目标。"
-    },
-    {
-      "subject": "chassis.tire_rolling_resistance_coefficient",
-      "value": "0.006–0.012",
-      "unit": null,
-      "baseline": "底盘参数假设范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "轮胎滚阻系数当前仅有0.006–0.012的假设概念范围，未形成轮胎选型结论。"
-    }
-  ],
   "property_impacts": [
     {
       "property_id": "mass",
-      "description": "悬架、转向和制动系统需要在低速滤振、转向响应与机械冗余之间进行部件配置取舍。",
-      "engineering_implications": "增加机械冗余和舒适性调校裕量可能增加底盘系统质量；轻量化则可能压缩耐久性、滤振能力和故障回退裕量。",
-      "evidence_class": "INFERRED",
-      "confidence": "MEDIUM",
-      "source_ids": [
-        "ev-chassis-01"
-      ]
-    },
-    {
-      "property_id": "safety_regulation",
-      "description": "概念明确要求保留机械冗余，但具体转向和制动回退架构尚未定义。",
-      "engineering_implications": "需要确保制动回退及转向冗余方案能够形成可检查的安全架构，当前不能据此宣称满足法规要求。",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "source_ids": [
-        "ev-chassis-01"
-      ]
-    }
-  ],
-  "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-}
-[4.3] 能源子 Agent RAG 命中: 无
-[5.3] 能源子 Agent 输出 JSON
-{
-  "status": "assumption",
-  "summary": "建议采用面向城市通勤的模块化电池包、BMS、高压配电与碰撞断电、OBC/DC快充接口及DC-DC组成的能量补给架构，并由能量管理协调快充、冬季加热和可用能量窗口。充电系统应围绕高频短途使用配置兼容的交流与直流补能路径，但当前概念未冻结电压平台、接口制式、容量或充电功率。主要取舍是较高可用能量和快充能力有利于通勤便利性与冬季稳定性，但会增加包体质量、热管理复杂度和成本；本取舍假设车辆具备稳定的日常充电条件且不追求未经冻结的续航目标。高压安全、热扩散防护、充电兼容性及满载离地间隙仍需在架构冻结前确认。",
-  "evidence_refs": [],
-  "claims": [
-    {
-      "subject": "energy.usable_energy",
-      "value": "40–120",
-      "unit": "kWh",
-      "baseline": "Domain Pack assumed concept range; not frozen for concept A",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "概念A的可用能量尚未冻结，当前仅可将40–120 kWh作为能量系统架构评估的假设范围，不能据此推导续航或充电时间。"
-    },
-    {
-      "subject": "energy.usable_energy_window",
-      "value": "90–96",
-      "unit": "%",
-      "baseline": "Domain Pack assumed concept range; not frozen for concept A",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "可用能量窗口尚未冻结，当前仅可将90–96%作为假设范围，并需结合寿命、冬季运行和快充策略确认。"
-    },
-    {
-      "subject": "energy.voltage_platform",
-      "value": null,
-      "unit": null,
-      "baseline": "Concept text does not specify a unique platform",
+      "description": "增加阻尼元件与冗余执行机构会带来底盘质量上升方向的影响。",
+      "engineering_implications": "质量增加会抵消部分轻量化收益，需结合确定性结果确认。",
       "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "概念A尚未确定唯一电压平台； nominal、operating与maximum voltage及其高压安全边界均为未知。"
-    },
-    {
-      "subject": "energy.fast_charge_power",
-      "value": "50–150或200–350",
-      "unit": "kW",
-      "baseline": "Domain Pack assumed concept ranges; not frozen for concept A",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "峰值直流快充功率尚未冻结，当前仅存在50–150 kW或200–350 kW的假设区间，且不应据此推导10–80%充电时间。"
-    },
-    {
-      "subject": "energy.battery_pack_mass",
-      "value": "300–800",
-      "unit": "kg",
-      "baseline": "Domain Pack assumed concept range; not frozen for concept A",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "包体质量尚未冻结，当前仅可将300–800 kg作为假设范围，最终需由电芯、结构、高压件和热管理配置确认。"
-    },
-    {
-      "subject": "energy.thermal_management",
-      "value": null,
-      "unit": null,
-      "baseline": "Concept mentions winter range stability and fast-charge convenience without quantitative thermal targets",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "冬季加热能力、温度窗口、快充热管理能力及热扩散防护方案尚未量化确认，不能据此断言冬季续航稳定性或快充性能。"
-    },
-    {
-      "subject": "energy.charging_compatibility",
-      "value": null,
-      "unit": null,
-      "baseline": "Concept text does not specify charging interface or protocol configuration",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "交流与直流充电接口、OBC、充电控制及协议兼容性尚未冻结，需在充电架构确定时按适用的GB/T 27930和ISO 15118要求检查。"
-    }
-  ],
-  "property_impacts": [
-    {
-      "property_id": "mass",
-      "description": "电池包可用能量与快充能力的提升通常会扩大电芯、结构件、冷却及高压部件配置，可能增加能量系统质量；当前未冻结具体容量或质量目标。",
-      "engineering_implications": "质量核算应同时覆盖电芯、包体结构、BMS、高压配电、OBC/DC-DC及冷却系统，避免重复计重，并在可用能量窗口和冬季热管理需求明确后确认包体质量。",
-      "evidence_class": "INFERRED",
-      "confidence": "MEDIUM",
-      "source_ids": []
-    }
-  ],
-  "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-}
-[4.4] 座舱子 Agent RAG 命中: 无
-[5.4] 座舱子 Agent 输出 JSON
-{
-  "status": "assumption",
-  "summary": "座舱采用二加一座椅布局，配合少量物理按键和屏幕化HMI，以保留关键功能的盲操作可达性并控制界面复杂度。该布局需围绕前排H点、后排可用空间、上下车路径、前后视野及储物分区进行人体工学布置；当前未给出门洞、地板和座椅固定点的冻结尺寸。物理按键会增加零件与装配复杂度，但可降低关键操作完全依赖触控所带来的误操作风险；屏幕尺寸、HVAC布置、除霜出风和座舱功耗仍缺少量化依据。二加一布局对后排横向空间和乘员进出便利性的影响必须通过座舱样件或数字人机校核确认。",
-  "evidence_refs": [],
-  "claims": [
-    {
-      "subject": "interior.seating_layout",
-      "value": "二加一布局",
-      "unit": null,
-      "baseline": "冻结概念文本",
-      "evidence_class": "ASSUMED",
-      "confidence": "HIGH",
-      "statement": "座舱采用二加一座椅布局，后排横向空间和进出路径需按该布局单独校核。"
-    },
-    {
-      "subject": "interior.h30",
-      "value": "UNKNOWN",
-      "unit": "mm",
-      "baseline": "轿车参数带宽220–320 mm；SUV参数带宽280–380 mm",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "H30尚无冻结值；任何H30判断必须明确地板高度及其相对基准的假设。"
-    },
-    {
-      "subject": "interior.h61",
-      "value": "UNKNOWN",
-      "unit": "mm",
-      "baseline": "前排头部空间参数带宽≥950 mm",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "H61尚无冻结值；任何H61判断必须明确地板高度、座椅H点和坐姿假设。"
-    },
-    {
-      "subject": "interior.shoulder_room_w3",
-      "value": "UNKNOWN",
-      "unit": "mm",
-      "baseline": "参数带宽1400–1500 mm",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "前排肩部空间W3尚无冻结值，需结合二加一布局和侧围包络确认。"
-    },
-    {
-      "subject": "interior.hip_room_w31",
-      "value": "UNKNOWN",
-      "unit": "mm",
-      "baseline": "参数带宽1200–1350 mm",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "前排臀部空间W31尚无冻结值，需结合座椅横向布置确认。"
-    },
-    {
-      "subject": "interior.seat_cushion_length",
-      "value": "UNKNOWN",
-      "unit": "mm",
-      "baseline": "参数带宽480–520 mm",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "坐垫长度尚无冻结值，需在坐姿支撑与后排通行空间之间进行布置校核。"
-    },
-    {
-      "subject": "interior.backrest_angle",
-      "value": "UNKNOWN",
-      "unit": "degree",
-      "baseline": "参数带宽20–27°",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "靠背角尚无冻结值，需结合视野、头部空间和乘员舒适性进行确认。"
-    },
-    {
-      "subject": "interior.center_display_size",
-      "value": "UNKNOWN",
-      "unit": "inch",
-      "baseline": "参数带宽12–17 inch",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "中控屏尺寸尚无冻结值；应与少量物理按键共同定义信息层级和盲操作区域。"
-    },
-    {
-      "subject": "interior.luggage_volume",
-      "value": "UNKNOWN",
-      "unit": "L",
-      "baseline": "轿车参数带宽350–500 L；SUV参数带宽450–650 L",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "行李厢容积尚无冻结值，且必须明确测量口径后再评价储物组织。"
-    },
-    {
-      "subject": "interior.physical_controls",
-      "value": "少量物理按键",
-      "unit": null,
-      "baseline": "冻结概念文本",
-      "evidence_class": "ASSUMED",
-      "confidence": "HIGH",
-      "statement": "保留少量物理按键可支持关键功能盲操作，但按键范围和功能分配尚未冻结。"
-    },
-    {
-      "subject": "interior.cabin_power",
-      "value": "UNKNOWN",
-      "unit": null,
-      "baseline": "无检索证据或冻结功耗数据",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "座舱屏幕、控制器和交互设备的功耗量级及来源未提供，不能形成定量功耗结论。"
-    },
-    {
-      "subject": "interior.hvac_layout",
-      "value": "UNKNOWN",
-      "unit": null,
-      "baseline": "无冻结风量、风道和出风口数据",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "HVAC需求尚未转化为风道、出风口、除霜路径和座舱布置约束，不能声称已满足热舒适或除霜结果。"
-    }
-  ],
-  "property_impacts": [
-    {
-      "property_id": "package_space",
-      "description": "二加一座椅布局与前排人体工学、后排横向空间、上下车通道及储物分区存在直接布置耦合。",
-      "engineering_implications": "需要冻结H点、地板高度假设、座椅固定点、门洞和中控区域后，校核乘员包络、头部空间、肩部空间、后排进入路径及行李厢测量口径；未完成校核前不得将参数带宽视为达成结果。",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "source_ids": []
-    }
-  ],
-  "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-}
-[4.5] 电驱子 Agent RAG 命中: 无
-[5.5] 电驱子 Agent 输出 JSON
-{
-  "status": "assumption",
-  "summary": "建议采用面向城市通勤的单电驱集成架构，由电机、逆变器、减速器和差速机构成紧凑电驱总成，并以低速扭矩标定实现平顺起步和可控响应。驱动控制应将驱动扭矩、再生制动和低速蠕行统一标定，优先降低频繁启停下的能量损失与标定复杂度。电机、逆变器和减速器的候选参数可参考参数带，但峰值功率、持续功率、轮端附着能力及效率口径尚未由冻结概念确定。该选择以紧凑性、城市低速体验和系统复杂度为主要取舍，仍需完成动力与驱动效率参数闭合后才能确认可行性。",
-  "evidence_refs": [],
-  "claims": [
-    {
-      "subject": "drive.peak_power_band",
-      "value": "100–350",
-      "unit": "kW",
-      "baseline": "Domain Pack assumed concept range",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "峰值驱动功率候选范围为100–350 kW，属于参数带假设，未由概念文本确认。"
-    },
-    {
-      "subject": "drive.continuous_power_ratio",
-      "value": "40–60",
-      "unit": "% of peak power",
-      "baseline": "Domain Pack assumed concept range",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "持续功率候选范围为峰值功率的40–60%，尚未完成城市通勤热负荷匹配。"
-    },
-    {
-      "subject": "drive.reduction_ratio",
-      "value": "8–12",
-      "unit": ":1",
-      "baseline": "Domain Pack assumed concept range",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "减速器候选速比为8–12:1，需结合低速响应、最高转速和轮端扭矩进一步闭合。"
-    },
-    {
-      "subject": "drive.cycle_average_efficiency",
-      "value": "88–93",
-      "unit": "%",
-      "baseline": "Domain Pack assumed concept range",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "循环平均效率候选范围为88–93%，但当前没有冻结的循环定义或能耗模型可核验。"
-    },
-    {
-      "subject": "drive.energy_interface_requirements",
-      "value": null,
-      "unit": null,
-      "baseline": "Frozen concept text",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "峰值放电功率、电压平台、持续功率和C-rate尚未在冻结概念中给出，驱动系统功率闭合无法确认。"
-    },
-    {
-      "subject": "drive.wheel_end_adhesion_limit",
-      "value": null,
-      "unit": null,
-      "baseline": "Frozen concept text",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "轮胎附着、驱动轴荷与轮端扭矩数据尚未给出，不能据此确认起步加速或峰值牵引能力。"
-    }
-  ],
-  "property_impacts": [
-    {
-      "property_id": "efficiency_range",
-      "description": "城市高频短途工况应通过电机效率区间、再生制动协调和低速控制标定改善循环平均驱动效率；当前只能形成方向性影响判断。",
-      "engineering_implications": "需要统一效率统计口径，并在驱动扭矩、再生扭矩和蠕行控制之间进行标定权衡；未形成可核验的效率数值。",
-      "evidence_class": "INFERRED",
-      "confidence": "MEDIUM",
-      "source_ids": []
-    }
-  ],
-  "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-}
-[4.6] 电子电气子 Agent RAG 命中: 无
-[5.6] 电子电气子 Agent 输出 JSON
-{
-  "status": "assumption",
-  "summary": "采用以区域控制器组织的车载网络，将隐藏式门把手、主动进气格栅、物理按键及机械冗余相关执行器纳入分区供电、状态监测和故障降级管理；关键控制链路应保留明确的安全状态和诊断路径。隐藏式门把手与主动进气格栅增加执行器、传感器和诊断复杂度，但可通过本地控制、非易失故障记录和手动或固定位置降级减少对中央计算的依赖。物理按键保留直接输入通道，以支持盲操作安全；机械冗余相关控制应优先采用失效可控的供电与通信设计。该方案以电气复杂度、线束质量和成本增加为代价换取功能集成与可用性，具体实现仍受带宽预算、静态电流核算和安全需求分解约束。",
-  "evidence_refs": [],
-  "claims": [
-    {
-      "subject": "ee.ecu_count",
-      "value": "20–40",
-      "unit": "个",
-      "baseline": "概念参数带：70–100个向20–40个收敛",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "E/E架构目标方向为将ECU数量由70–100个收敛至20–40个，但该范围尚未由项目规格验证。"
-    },
-    {
-      "subject": "ee.zonal_controller_count",
-      "value": "4–6",
-      "unit": "个",
-      "baseline": "概念参数带",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "区域控制器数量采用4–6个作为架构假设范围。"
-    },
-    {
-      "subject": "ee.hpc_count",
-      "value": "1–2",
-      "unit": "个",
-      "baseline": "概念参数带",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "高性能计算平台数量采用1–2个作为架构假设范围。"
-    },
-    {
-      "subject": "ee.can_fd_rate",
-      "value": 2,
-      "unit": "Mbit/s",
-      "baseline": "概念参数带",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "CAN FD链路速率按2 Mbit/s作为架构预算假设，尚未完成具体报文负载核算。"
-    },
-    {
-      "subject": "ee.ethernet_rates",
-      "value": "100M/1G/10G",
-      "unit": "bit/s",
-      "baseline": "概念参数带",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "车载以太网链路速率采用100M、1G和10G bit/s等级作为可选架构范围。"
-    },
-    {
-      "subject": "ee.bandwidth_margin",
-      "value": "≥30",
-      "unit": "%",
-      "baseline": "概念约束：链路带宽余量不少于30%",
-      "evidence_class": "ASSUMED",
-      "confidence": "HIGH",
-      "statement": "各相关通信链路的带宽预算必须保留至少30%的余量，当前报告未提供已完成的链路级核算。"
-    },
-    {
-      "subject": "ee.wire_control_latency",
-      "value": "≤10",
-      "unit": "ms",
-      "baseline": "概念参数带",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "线控执行链路的时延要求按不超过10 ms作为架构假设，须覆盖通信、计算和执行器响应路径。"
-    },
-    {
-      "subject": "ee.harness_mass",
-      "value": "20–40",
-      "unit": "kg",
-      "baseline": "概念参数带",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "线束质量采用20–40 kg作为概念参数范围，并应与质量属性分解保持一致。"
-    },
-    {
-      "subject": "ee.adas_interface_need",
-      "value": "传感器清单、数据率、算力与冗余需求待定义",
-      "unit": null,
-      "baseline": "接口合同",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "E/E架构需要传感器清单、数据率、算力和冗余需求作为输入，当前概念未提供这些数据。"
-    },
-    {
-      "subject": "ee.chassis_interface_need",
-      "value": "线控接口、时延与安全状态待定义",
-      "unit": null,
-      "baseline": "接口合同",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "E/E架构需要线控接口、时延和安全状态定义作为输入，当前概念未提供具体接口数据。"
-    },
-    {
-      "subject": "ee.drive_interface_need",
-      "value": "电驱控制与扭矩安全需求待定义",
-      "unit": null,
-      "baseline": "接口合同",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "E/E架构需要电驱控制与扭矩安全需求定义作为输入，当前概念未提供具体控制边界。"
-    },
-    {
-      "subject": "ee.energy_interface_need",
-      "value": "HV至12V、电源通信与BMS接口待定义",
-      "unit": null,
-      "baseline": "接口合同",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "E/E架构需要HV至12V、电源通信和BMS接口定义作为输入，当前概念未提供具体电源参数。"
-    },
-    {
-      "subject": "ee.safety_requirements",
-      "value": "需覆盖供电、通信、执行冗余及故障安全状态",
-      "unit": null,
-      "baseline": "领域自检约束",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "安全需求应覆盖关键供电、通信和执行功能的冗余、故障检测及降级安全状态，但本报告不作认证或合规结论。"
-    }
-  ],
-  "property_impacts": [
-    {
-      "property_id": "mass",
-      "description": "区域控制器、执行器供电支路、诊断传感器和新增线束会增加E/E系统质量；概念未提供可核算的增量质量。",
-      "engineering_implications": "应将E/E线束与控制器质量纳入质量分解，并使线束质量保持在概念参数带20–40 kg内；当前仅能作为假设边界，不能视为已验证结果。",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "source_ids": []
-    },
-    {
-      "property_id": "cost_mek",
-      "description": "隐藏式门把手、主动进气格栅及其诊断和降级电路将增加执行器、控制器、连接器与维修配置成本。",
-      "engineering_implications": "应通过本地控制、共用诊断机制和物理按键保留控制复杂度；概念未给出成本基线，成本影响方向为增加。",
-      "evidence_class": "INFERRED",
-      "confidence": "MEDIUM",
-      "source_ids": []
-    }
-  ],
-  "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-}
-[4.7] 热管理子 Agent RAG 命中: 无
-[5.7] 热管理子 Agent 输出 JSON
-{
-  "status": "assumption",
-  "summary": "建议采用电池、电驱与充电部件共用液冷基础回路，并配置热泵、PTC辅助加热、电池预热及主动进气格栅控制，以支持冬季通勤和快充热管理。电池侧应围绕受控温度窗口和包内温差进行加热、冷却与热扩散抑制；电驱和充电热源通过散热器及旁通控制分配。主动进气格栅用于在低温时减少无效散热、在高热负荷或快充工况增加气流。该架构以能耗和冬季续航稳定性为优先，但会增加阀件、传感器、控制逻辑及维修复杂度，前提是城市通勤与快充工况能够覆盖热策略标定需求。",
-  "evidence_refs": [],
-  "claims": [
-    {
-      "subject": "thermal.battery_operating_window",
-      "value": "15–35",
-      "unit": "°C",
-      "baseline": "概念文本未定义具体电池工作温度窗口",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "电池建议按15–35 °C工作窗口进行热管理架构设计；该范围为参数带假设，尚未由项目测试或检索证据验证。"
-    },
-    {
-      "subject": "thermal.battery_pack_temperature_uniformity",
-      "value": "≤5",
-      "unit": "K",
-      "baseline": "概念文本未定义包内温差目标",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "电池包内温差建议控制在≤5 K；该值为参数带假设，需在充放电和低温预热工况下确认。"
-    },
-    {
-      "subject": "thermal.cabin_cooling_capacity",
-      "value": "5–8",
-      "unit": "kW",
-      "baseline": "座舱制冷工况，环境条件和乘员热负荷未定义",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "座舱制冷热负荷按5–8 kW参数带进行架构预留；适用工况为座舱制冷需求，具体环境条件和持续时间未知。"
-    },
-    {
-      "subject": "thermal.ptc_heating_power",
-      "value": "4–6",
-      "unit": "kW",
-      "baseline": "低温座舱采暖工况，环境条件和除霜需求未定义",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "PTC辅助制热功率按4–6 kW参数带进行架构预留；适用工况为低温座舱采暖，尚无实测热负荷依据。"
-    },
-    {
-      "subject": "thermal.heat_pump_cop",
-      "value": "2–3",
-      "unit": null,
-      "baseline": "热泵运行工况、环境温度和供回水温度未定义",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "热泵COP按2–3参数带作为概念假设；实际低温采暖效率、除霜影响和控制边界未知。"
-    },
-    {
-      "subject": "thermal.radiator_capacity",
-      "value": "10–30",
-      "unit": "kW",
-      "baseline": "散热器能力，环境风速和冷却液温度未定义",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "散热器能力按10–30 kW参数带进行热管理架构预留；适用工况包括电驱高负荷或快充散热，具体热负荷分配未知。"
-    },
-    {
-      "subject": "thermal.coolant_flow",
-      "value": "10–30",
-      "unit": "L/min",
-      "baseline": "冷却液流量，回路压降和泵效率未定义",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "冷却液流量按10–30 L/min参数带进行回路初始设计；适用工况和各支路流量分配尚未确定。"
-    },
-    {
-      "subject": "thermal.inverter_junction_temperature_limit",
-      "value": "150–175",
-      "unit": "°C",
-      "baseline": "逆变器结温上限，器件型号和降额策略未定义",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "逆变器结温上限按150–175 °C参数带作为热控制边界假设；具体器件限制和保护策略未知。"
-    },
-    {
-      "subject": "thermal.fast_charge_heat_load",
-      "value": null,
-      "unit": null,
-      "baseline": "概念仅提出快充便利性，未给出充电功率、环境条件或热负荷",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "快充工况的电池及充电部件热负荷目前未知，不能据此确认充电效率或热约束满足情况。"
-    }
-  ],
-  "property_impacts": [
-    {
-      "property_id": "efficiency_range",
-      "description": "热泵、PTC、电池预热和主动进气格栅共同影响冬季座舱采暖、低温电池运行及快充期间的能量消耗。",
-      "engineering_implications": "需要按低温通勤、座舱采暖、快充和电驱高负荷等工况分别标定热管理控制；当前概念未给出低温衰减或续航变化的定量结果。",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "source_ids": []
+      "source_ids": [],
+      "confidence": "LOW"
     }
   ],
   "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
@@ -777,63 +77,28 @@
 {
   "node_status": {
     "orchestrator": "supported",
-    "layer_agent": "assumption"
+    "layer_agent": "supported"
   },
   "tool_calls": [
     {
       "tool_name": "body",
       "arguments": {
-        "focus": "评估短前后悬与长轴距下的车身架构、低风阻水滴形外形、隐藏式门把手和主动进气格栅；分析钢铝混合车身在碰撞载荷路径、连接与防腐、覆盖件更换及维修可达性之间的权衡。"
+        "focus": "低风阻轮廓与轻量化骨架的文字性权衡"
       },
-      "status": "assumption"
+      "status": "supported"
     },
     {
       "tool_name": "chassis",
       "arguments": {
-        "focus": "分析城市低速工况下悬架滤振、车轮与车身运动控制、转向响应及机械冗余的底盘架构；明确舒适性、操稳响应、系统质量、可靠性和成本之间的取舍。"
+        "focus": "城市工况滤振与转向响应的文字性建议"
       },
-      "status": "assumption"
-    },
-    {
-      "tool_name": "energy",
-      "arguments": {
-        "focus": "分析面向高频短途通勤和快充便利性的电池系统、充电接口及能量补给架构；关注可用能量、充电适配、寿命、质量和成本之间的工程权衡，不设定未经冻结的数值目标。"
-      },
-      "status": "assumption"
-    },
-    {
-      "tool_name": "interior",
-      "arguments": {
-        "focus": "评估二加一座舱的乘员布置、上下车路径、空间感受、视野与储物组织；分析保留少量物理按键对盲操作可达性、误操作风险、界面复杂度和制造成本的影响。"
-      },
-      "status": "assumption"
-    },
-    {
-      "tool_name": "drive",
-      "arguments": {
-        "focus": "分析城市低速、高频短途场景下驱动系统的起步响应、低速平顺性、能量效率、再生制动协调和系统复杂度；关注动力体验、续航、质量与成本之间的架构取舍。"
-      },
-      "status": "assumption"
-    },
-    {
-      "tool_name": "ee",
-      "arguments": {
-        "focus": "分析隐藏式门把手、主动进气格栅、物理按键及关键机械冗余相关的执行器供电、控制网络、故障诊断和降级策略；关注电气复杂度、可用性、失效安全与成本。"
-      },
-      "status": "assumption"
-    },
-    {
-      "tool_name": "thermal",
-      "arguments": {
-        "focus": "分析冬季电池续航稳定性、快充热约束、乘员舱采暖及主动进气格栅相关热管理架构；关注低温性能、充电效率、热舒适、能耗、部件质量和控制复杂度之间的权衡。"
-      },
-      "status": "assumption"
+      "status": "supported"
     }
   ],
   "tool_results": {
     "body": {
-      "status": "assumption",
-      "summary": "车身采用短前后悬、长轴距的城市通勤舱架构，外形采用低风阻水滴形轮廓，并集成隐藏式门把手与主动进气格栅。BIW采用钢铝混合思路，重点保持连续碰撞传力通道，同时将连接、防腐、覆盖件更换和维修可达性纳入结构设计。主要工程取舍是以碰撞传力通道和可维修性约束轻量化及外形优化；该取舍假设混合材料连接与防腐方案可通过后续工程设计实现，当前未获得材料兼容性或试验数据。",
+      "status": "supported",
+      "summary": "车身设计以水滴形低风阻轮廓和隐藏式门把手为主，配合钢铝混合骨架按载荷路径选材。造型收益需要与模具、装配和维修可达性权衡；钢铝连接工艺与短前后悬的碰撞传力空间是主要工程约束。当前仅有文字描述，结论限于方向性可行，仍需碰撞与风洞验证。",
       "directives": [],
       "evidence_refs": [
         "ev-body-01"
@@ -848,13 +113,14 @@
           "domain": "body"
         }
       ],
+      "upstream_handoffs": [],
       "assessment": {
         "project_id": "demo-project",
         "concept_id": "demo-concept",
         "concept_version": "brief-v1",
         "context_manifest_hash": "sha256:demo",
-        "status": "assumption",
-        "summary": "车身采用短前后悬、长轴距的城市通勤舱架构，外形采用低风阻水滴形轮廓，并集成隐藏式门把手与主动进气格栅。BIW采用钢铝混合思路，重点保持连续碰撞传力通道，同时将连接、防腐、覆盖件更换和维修可达性纳入结构设计。主要工程取舍是以碰撞传力通道和可维修性约束轻量化及外形优化；该取舍假设混合材料连接与防腐方案可通过后续工程设计实现，当前未获得材料兼容性或试验数据。",
+        "status": "supported",
+        "summary": "车身设计以水滴形低风阻轮廓和隐藏式门把手为主，配合钢铝混合骨架按载荷路径选材。造型收益需要与模具、装配和维修可达性权衡；钢铝连接工艺与短前后悬的碰撞传力空间是主要工程约束。当前仅有文字描述，结论限于方向性可行，仍需碰撞与风洞验证。",
         "evidence_refs": [
           {
             "evidence_id": "ev-body-01",
@@ -866,75 +132,29 @@
         "layer_id": "body",
         "property_impacts": [
           {
-            "description": "短前后悬与长轴距架构将车身空间优先布置在轴距范围内，水滴形外廓、隐藏式门把手和主动进气格栅需要在外表面与局部结构中预留相应布置空间。",
+            "description": "钢铝混合骨架按载荷路径选材，理论上比全钢方案更利于减重。",
             "evidence_class": "ASSUMED",
-            "engineering_implications": "有利于形成紧凑外廓下的座舱空间感受，但前后端结构、开闭件机构和进气通道的空间分配仍需保持车身传力路径与维修可达性。",
-            "confidence": "MEDIUM",
-            "property_id": "package_space"
+            "source_ids": [],
+            "engineering_implications": "减重收益取决于连接工艺与加强件数量，需与碰撞传力要求一并确认。",
+            "confidence": "LOW",
+            "property_id": "mass"
           }
         ],
-        "claims": [
-          {
-            "subject": "body.wheelbase_range",
-            "value": "2650–3050",
-            "unit": "mm",
-            "baseline": "Domain Pack轿车/SUV概念范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "车身轴距应在2650–3050 mm的概念范围内进行布置评估；概念文本未给出具体轴距。"
-          },
-          {
-            "subject": "body.overhang_architecture",
-            "value": "short_front_and_rear_overhangs",
-            "unit": null,
-            "baseline": "冻结概念文本",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "车身采用短前悬与短后悬的外廓架构，以支持长轴距和紧凑城市通勤舱形态。"
-          },
-          {
-            "subject": "body.aerodynamic_shape",
-            "value": "teardrop_low_drag_profile",
-            "unit": null,
-            "baseline": "冻结概念文本及ev-body-01",
-            "evidence_class": "INFERRED",
-            "confidence": "MEDIUM",
-            "statement": "外饰采用低风阻水滴形轮廓，并将低风阻目标与碰撞传力通道及可维修性进行权衡。"
-          },
-          {
-            "subject": "body.cd_range",
-            "value": "0.22–0.30",
-            "unit": null,
-            "baseline": "Domain Pack轿车概念范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "若按轿车型车身概念范围评估，Cd可参考0.22–0.30；概念文本未提供实测或设计值。"
-          },
-          {
-            "subject": "body.biw_material_strategy",
-            "value": "steel_aluminum_hybrid",
-            "unit": null,
-            "baseline": "冻结概念文本",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "BIW采用钢铝混合结构思路，需保持连续碰撞载荷路径，并对连接、防腐和材料兼容性进行专项确认。"
-          },
-          {
-            "subject": "body.repairability_strategy",
-            "value": "repairability_prioritized",
-            "unit": null,
-            "baseline": "冻结概念文本及ev-body-01",
-            "evidence_class": "VERIFIED",
-            "confidence": "HIGH",
-            "statement": "车身架构应优先保证碰撞传力通道与可维修性，并将覆盖件更换和维修可达性纳入结构设计。"
-          }
-        ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-      }
+        "overall_assessment": "FEASIBLE_WITH_CONDITIONS",
+        "domain": "body"
+      },
+      "missing_key_metrics": [
+        "body.wheelbase_mm",
+        "body.overall_width_mm",
+        "body.overall_height_mm",
+        "body.cd",
+        "body.min_ground_clearance_mm_gvw"
+      ],
+      "filtered_extra_claims": []
     },
     "chassis": {
-      "status": "assumption",
-      "summary": "底盘采用面向城市低速通勤的舒适性优先架构，悬架重点优化低速滤振和车轮—车身运动控制，转向系统重点保持直接响应，并保留机械冗余路径。受影响组件包括悬架、转向、制动、车轮轮胎及相关副车架硬点。工程取舍是在低速舒适性与转向响应之间进行平衡，偏软的滤振设定可能削弱车身控制，而更直接的响应可能增加路面冲击和系统成本。当前概念未冻结具体悬架、转向或制动冗余结构，相关架构仍需在给定边界条件下细化。",
+      "status": "supported",
+      "summary": "底盘设计以悬架几何、阻尼与转向匹配改善城市低速滤振和转向响应，并保留制动与转向冗余。长轴距和轻量化车身改变了簧载质量分布，需要在舒适性与侧倾支撑之间取舍。冗余机构会带来布置和质量代价；没有确定性动力学结果时，结论仅为方向性建议。",
       "directives": [],
       "evidence_refs": [
         "ev-chassis-01"
@@ -949,13 +169,19 @@
           "domain": "chassis"
         }
       ],
+      "upstream_handoffs": [
+        {
+          "from_domain": "body",
+          "status": "supported"
+        }
+      ],
       "assessment": {
         "project_id": "demo-project",
         "concept_id": "demo-concept",
         "concept_version": "brief-v1",
         "context_manifest_hash": "sha256:demo",
-        "status": "assumption",
-        "summary": "底盘采用面向城市低速通勤的舒适性优先架构，悬架重点优化低速滤振和车轮—车身运动控制，转向系统重点保持直接响应，并保留机械冗余路径。受影响组件包括悬架、转向、制动、车轮轮胎及相关副车架硬点。工程取舍是在低速舒适性与转向响应之间进行平衡，偏软的滤振设定可能削弱车身控制，而更直接的响应可能增加路面冲击和系统成本。当前概念未冻结具体悬架、转向或制动冗余结构，相关架构仍需在给定边界条件下细化。",
+        "status": "supported",
+        "summary": "底盘设计以悬架几何、阻尼与转向匹配改善城市低速滤振和转向响应，并保留制动与转向冗余。长轴距和轻量化车身改变了簧载质量分布，需要在舒适性与侧倾支撑之间取舍。冗余机构会带来布置和质量代价；没有确定性动力学结果时，结论仅为方向性建议。",
         "evidence_refs": [
           {
             "evidence_id": "ev-chassis-01",
@@ -967,683 +193,24 @@
         "layer_id": "chassis",
         "property_impacts": [
           {
-            "description": "悬架、转向和制动系统需要在低速滤振、转向响应与机械冗余之间进行部件配置取舍。",
-            "evidence_class": "INFERRED",
-            "source_ids": [
-              "ev-chassis-01"
-            ],
-            "engineering_implications": "增加机械冗余和舒适性调校裕量可能增加底盘系统质量；轻量化则可能压缩耐久性、滤振能力和故障回退裕量。",
-            "confidence": "MEDIUM",
-            "property_id": "mass"
-          },
-          {
-            "description": "概念明确要求保留机械冗余，但具体转向和制动回退架构尚未定义。",
-            "evidence_class": "ASSUMED",
-            "source_ids": [
-              "ev-chassis-01"
-            ],
-            "engineering_implications": "需要确保制动回退及转向冗余方案能够形成可检查的安全架构，当前不能据此宣称满足法规要求。",
-            "confidence": "LOW",
-            "property_id": "safety_regulation"
-          }
-        ],
-        "claims": [
-          {
-            "subject": "chassis.low_speed_filtering_priority",
-            "value": true,
-            "unit": null,
-            "baseline": "概念A及ev-chassis-01",
-            "evidence_class": "VERIFIED",
-            "confidence": "HIGH",
-            "statement": "底盘架构应优先面向城市低速工况优化悬架滤振。"
-          },
-          {
-            "subject": "chassis.steering_response_priority",
-            "value": true,
-            "unit": null,
-            "baseline": "概念A及ev-chassis-01",
-            "evidence_class": "VERIFIED",
-            "confidence": "HIGH",
-            "statement": "底盘架构应保留城市低速工况下的转向响应特性。"
-          },
-          {
-            "subject": "chassis.mechanical_redundancy",
-            "value": "required",
-            "unit": null,
-            "baseline": "概念A",
-            "evidence_class": "VERIFIED",
-            "confidence": "HIGH",
-            "statement": "概念要求底盘保留机械冗余，但具体转向和制动冗余结构尚未确定。"
-          },
-          {
-            "subject": "chassis.wheelbase",
-            "value": "2650–3050",
-            "unit": "mm",
-            "baseline": "底盘参数假设范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "轴距当前仅有2650–3050 mm的假设概念范围，未形成冻结目标。"
-          },
-          {
-            "subject": "chassis.track_width",
-            "value": "1500–1650",
-            "unit": "mm",
-            "baseline": "底盘参数假设范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "轮距当前仅有1500–1650 mm的假设概念范围，未形成冻结目标。"
-          },
-          {
-            "subject": "chassis.suspension_travel",
-            "value": "前70–100；后80–110",
-            "unit": "mm",
-            "baseline": "底盘参数假设范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "悬架行程当前仅有前70–100 mm、后80–110 mm的假设概念范围，未形成验证结论。"
-          },
-          {
-            "subject": "chassis.steering_ratio",
-            "value": "13–17:1",
-            "unit": null,
-            "baseline": "底盘参数假设范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "转向传动比当前仅有13–17:1的假设概念范围，不能视为已确定的响应目标。"
-          },
-          {
-            "subject": "chassis.tire_rolling_resistance_coefficient",
-            "value": "0.006–0.012",
-            "unit": null,
-            "baseline": "底盘参数假设范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "轮胎滚阻系数当前仅有0.006–0.012的假设概念范围，未形成轮胎选型结论。"
-          }
-        ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-      }
-    },
-    "energy": {
-      "status": "assumption",
-      "summary": "建议采用面向城市通勤的模块化电池包、BMS、高压配电与碰撞断电、OBC/DC快充接口及DC-DC组成的能量补给架构，并由能量管理协调快充、冬季加热和可用能量窗口。充电系统应围绕高频短途使用配置兼容的交流与直流补能路径，但当前概念未冻结电压平台、接口制式、容量或充电功率。主要取舍是较高可用能量和快充能力有利于通勤便利性与冬季稳定性，但会增加包体质量、热管理复杂度和成本；本取舍假设车辆具备稳定的日常充电条件且不追求未经冻结的续航目标。高压安全、热扩散防护、充电兼容性及满载离地间隙仍需在架构冻结前确认。",
-      "directives": [],
-      "evidence_refs": [],
-      "rag_context": [],
-      "assessment": {
-        "project_id": "demo-project",
-        "concept_id": "demo-concept",
-        "concept_version": "brief-v1",
-        "context_manifest_hash": "sha256:demo",
-        "status": "assumption",
-        "summary": "建议采用面向城市通勤的模块化电池包、BMS、高压配电与碰撞断电、OBC/DC快充接口及DC-DC组成的能量补给架构，并由能量管理协调快充、冬季加热和可用能量窗口。充电系统应围绕高频短途使用配置兼容的交流与直流补能路径，但当前概念未冻结电压平台、接口制式、容量或充电功率。主要取舍是较高可用能量和快充能力有利于通勤便利性与冬季稳定性，但会增加包体质量、热管理复杂度和成本；本取舍假设车辆具备稳定的日常充电条件且不追求未经冻结的续航目标。高压安全、热扩散防护、充电兼容性及满载离地间隙仍需在架构冻结前确认。",
-        "evidence_refs": [],
-        "layer_id": "energy",
-        "property_impacts": [
-          {
-            "description": "电池包可用能量与快充能力的提升通常会扩大电芯、结构件、冷却及高压部件配置，可能增加能量系统质量；当前未冻结具体容量或质量目标。",
-            "evidence_class": "INFERRED",
+            "description": "增加阻尼元件与冗余执行机构会带来底盘质量上升方向的影响。",
+            "evidence_class": "UNKNOWN",
             "source_ids": [],
-            "engineering_implications": "质量核算应同时覆盖电芯、包体结构、BMS、高压配电、OBC/DC-DC及冷却系统，避免重复计重，并在可用能量窗口和冬季热管理需求明确后确认包体质量。",
-            "confidence": "MEDIUM",
+            "engineering_implications": "质量增加会抵消部分轻量化收益，需结合确定性结果确认。",
+            "confidence": "LOW",
             "property_id": "mass"
           }
         ],
-        "claims": [
-          {
-            "subject": "energy.usable_energy",
-            "value": "40–120",
-            "unit": "kWh",
-            "baseline": "Domain Pack assumed concept range; not frozen for concept A",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "概念A的可用能量尚未冻结，当前仅可将40–120 kWh作为能量系统架构评估的假设范围，不能据此推导续航或充电时间。"
-          },
-          {
-            "subject": "energy.usable_energy_window",
-            "value": "90–96",
-            "unit": "%",
-            "baseline": "Domain Pack assumed concept range; not frozen for concept A",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "可用能量窗口尚未冻结，当前仅可将90–96%作为假设范围，并需结合寿命、冬季运行和快充策略确认。"
-          },
-          {
-            "subject": "energy.voltage_platform",
-            "value": null,
-            "unit": null,
-            "baseline": "Concept text does not specify a unique platform",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "概念A尚未确定唯一电压平台； nominal、operating与maximum voltage及其高压安全边界均为未知。"
-          },
-          {
-            "subject": "energy.fast_charge_power",
-            "value": "50–150或200–350",
-            "unit": "kW",
-            "baseline": "Domain Pack assumed concept ranges; not frozen for concept A",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "峰值直流快充功率尚未冻结，当前仅存在50–150 kW或200–350 kW的假设区间，且不应据此推导10–80%充电时间。"
-          },
-          {
-            "subject": "energy.battery_pack_mass",
-            "value": "300–800",
-            "unit": "kg",
-            "baseline": "Domain Pack assumed concept range; not frozen for concept A",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "包体质量尚未冻结，当前仅可将300–800 kg作为假设范围，最终需由电芯、结构、高压件和热管理配置确认。"
-          },
-          {
-            "subject": "energy.thermal_management",
-            "value": null,
-            "unit": null,
-            "baseline": "Concept mentions winter range stability and fast-charge convenience without quantitative thermal targets",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "冬季加热能力、温度窗口、快充热管理能力及热扩散防护方案尚未量化确认，不能据此断言冬季续航稳定性或快充性能。"
-          },
-          {
-            "subject": "energy.charging_compatibility",
-            "value": null,
-            "unit": null,
-            "baseline": "Concept text does not specify charging interface or protocol configuration",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "交流与直流充电接口、OBC、充电控制及协议兼容性尚未冻结，需在充电架构确定时按适用的GB/T 27930和ISO 15118要求检查。"
-          }
-        ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-      }
-    },
-    "interior": {
-      "status": "assumption",
-      "summary": "座舱采用二加一座椅布局，配合少量物理按键和屏幕化HMI，以保留关键功能的盲操作可达性并控制界面复杂度。该布局需围绕前排H点、后排可用空间、上下车路径、前后视野及储物分区进行人体工学布置；当前未给出门洞、地板和座椅固定点的冻结尺寸。物理按键会增加零件与装配复杂度，但可降低关键操作完全依赖触控所带来的误操作风险；屏幕尺寸、HVAC布置、除霜出风和座舱功耗仍缺少量化依据。二加一布局对后排横向空间和乘员进出便利性的影响必须通过座舱样件或数字人机校核确认。",
-      "directives": [],
-      "evidence_refs": [],
-      "rag_context": [],
-      "assessment": {
-        "project_id": "demo-project",
-        "concept_id": "demo-concept",
-        "concept_version": "brief-v1",
-        "context_manifest_hash": "sha256:demo",
-        "status": "assumption",
-        "summary": "座舱采用二加一座椅布局，配合少量物理按键和屏幕化HMI，以保留关键功能的盲操作可达性并控制界面复杂度。该布局需围绕前排H点、后排可用空间、上下车路径、前后视野及储物分区进行人体工学布置；当前未给出门洞、地板和座椅固定点的冻结尺寸。物理按键会增加零件与装配复杂度，但可降低关键操作完全依赖触控所带来的误操作风险；屏幕尺寸、HVAC布置、除霜出风和座舱功耗仍缺少量化依据。二加一布局对后排横向空间和乘员进出便利性的影响必须通过座舱样件或数字人机校核确认。",
-        "evidence_refs": [],
-        "layer_id": "interior",
-        "property_impacts": [
-          {
-            "description": "二加一座椅布局与前排人体工学、后排横向空间、上下车通道及储物分区存在直接布置耦合。",
-            "evidence_class": "ASSUMED",
-            "source_ids": [],
-            "engineering_implications": "需要冻结H点、地板高度假设、座椅固定点、门洞和中控区域后，校核乘员包络、头部空间、肩部空间、后排进入路径及行李厢测量口径；未完成校核前不得将参数带宽视为达成结果。",
-            "confidence": "MEDIUM",
-            "property_id": "package_space"
-          }
-        ],
-        "claims": [
-          {
-            "subject": "interior.seating_layout",
-            "value": "二加一布局",
-            "unit": null,
-            "baseline": "冻结概念文本",
-            "evidence_class": "ASSUMED",
-            "confidence": "HIGH",
-            "statement": "座舱采用二加一座椅布局，后排横向空间和进出路径需按该布局单独校核。"
-          },
-          {
-            "subject": "interior.h30",
-            "value": "UNKNOWN",
-            "unit": "mm",
-            "baseline": "轿车参数带宽220–320 mm；SUV参数带宽280–380 mm",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "H30尚无冻结值；任何H30判断必须明确地板高度及其相对基准的假设。"
-          },
-          {
-            "subject": "interior.h61",
-            "value": "UNKNOWN",
-            "unit": "mm",
-            "baseline": "前排头部空间参数带宽≥950 mm",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "H61尚无冻结值；任何H61判断必须明确地板高度、座椅H点和坐姿假设。"
-          },
-          {
-            "subject": "interior.shoulder_room_w3",
-            "value": "UNKNOWN",
-            "unit": "mm",
-            "baseline": "参数带宽1400–1500 mm",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "前排肩部空间W3尚无冻结值，需结合二加一布局和侧围包络确认。"
-          },
-          {
-            "subject": "interior.hip_room_w31",
-            "value": "UNKNOWN",
-            "unit": "mm",
-            "baseline": "参数带宽1200–1350 mm",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "前排臀部空间W31尚无冻结值，需结合座椅横向布置确认。"
-          },
-          {
-            "subject": "interior.seat_cushion_length",
-            "value": "UNKNOWN",
-            "unit": "mm",
-            "baseline": "参数带宽480–520 mm",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "坐垫长度尚无冻结值，需在坐姿支撑与后排通行空间之间进行布置校核。"
-          },
-          {
-            "subject": "interior.backrest_angle",
-            "value": "UNKNOWN",
-            "unit": "degree",
-            "baseline": "参数带宽20–27°",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "靠背角尚无冻结值，需结合视野、头部空间和乘员舒适性进行确认。"
-          },
-          {
-            "subject": "interior.center_display_size",
-            "value": "UNKNOWN",
-            "unit": "inch",
-            "baseline": "参数带宽12–17 inch",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "中控屏尺寸尚无冻结值；应与少量物理按键共同定义信息层级和盲操作区域。"
-          },
-          {
-            "subject": "interior.luggage_volume",
-            "value": "UNKNOWN",
-            "unit": "L",
-            "baseline": "轿车参数带宽350–500 L；SUV参数带宽450–650 L",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "行李厢容积尚无冻结值，且必须明确测量口径后再评价储物组织。"
-          },
-          {
-            "subject": "interior.physical_controls",
-            "value": "少量物理按键",
-            "unit": null,
-            "baseline": "冻结概念文本",
-            "evidence_class": "ASSUMED",
-            "confidence": "HIGH",
-            "statement": "保留少量物理按键可支持关键功能盲操作，但按键范围和功能分配尚未冻结。"
-          },
-          {
-            "subject": "interior.cabin_power",
-            "value": "UNKNOWN",
-            "unit": null,
-            "baseline": "无检索证据或冻结功耗数据",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "座舱屏幕、控制器和交互设备的功耗量级及来源未提供，不能形成定量功耗结论。"
-          },
-          {
-            "subject": "interior.hvac_layout",
-            "value": "UNKNOWN",
-            "unit": null,
-            "baseline": "无冻结风量、风道和出风口数据",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "HVAC需求尚未转化为风道、出风口、除霜路径和座舱布置约束，不能声称已满足热舒适或除霜结果。"
-          }
-        ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-      }
-    },
-    "drive": {
-      "status": "assumption",
-      "summary": "建议采用面向城市通勤的单电驱集成架构，由电机、逆变器、减速器和差速机构成紧凑电驱总成，并以低速扭矩标定实现平顺起步和可控响应。驱动控制应将驱动扭矩、再生制动和低速蠕行统一标定，优先降低频繁启停下的能量损失与标定复杂度。电机、逆变器和减速器的候选参数可参考参数带，但峰值功率、持续功率、轮端附着能力及效率口径尚未由冻结概念确定。该选择以紧凑性、城市低速体验和系统复杂度为主要取舍，仍需完成动力与驱动效率参数闭合后才能确认可行性。",
-      "directives": [],
-      "evidence_refs": [],
-      "rag_context": [],
-      "assessment": {
-        "project_id": "demo-project",
-        "concept_id": "demo-concept",
-        "concept_version": "brief-v1",
-        "context_manifest_hash": "sha256:demo",
-        "status": "assumption",
-        "summary": "建议采用面向城市通勤的单电驱集成架构，由电机、逆变器、减速器和差速机构成紧凑电驱总成，并以低速扭矩标定实现平顺起步和可控响应。驱动控制应将驱动扭矩、再生制动和低速蠕行统一标定，优先降低频繁启停下的能量损失与标定复杂度。电机、逆变器和减速器的候选参数可参考参数带，但峰值功率、持续功率、轮端附着能力及效率口径尚未由冻结概念确定。该选择以紧凑性、城市低速体验和系统复杂度为主要取舍，仍需完成动力与驱动效率参数闭合后才能确认可行性。",
-        "evidence_refs": [],
-        "layer_id": "drive",
-        "property_impacts": [
-          {
-            "description": "城市高频短途工况应通过电机效率区间、再生制动协调和低速控制标定改善循环平均驱动效率；当前只能形成方向性影响判断。",
-            "evidence_class": "INFERRED",
-            "source_ids": [],
-            "engineering_implications": "需要统一效率统计口径，并在驱动扭矩、再生扭矩和蠕行控制之间进行标定权衡；未形成可核验的效率数值。",
-            "confidence": "MEDIUM",
-            "property_id": "efficiency_range"
-          }
-        ],
-        "claims": [
-          {
-            "subject": "drive.peak_power_band",
-            "value": "100–350",
-            "unit": "kW",
-            "baseline": "Domain Pack assumed concept range",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "峰值驱动功率候选范围为100–350 kW，属于参数带假设，未由概念文本确认。"
-          },
-          {
-            "subject": "drive.continuous_power_ratio",
-            "value": "40–60",
-            "unit": "% of peak power",
-            "baseline": "Domain Pack assumed concept range",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "持续功率候选范围为峰值功率的40–60%，尚未完成城市通勤热负荷匹配。"
-          },
-          {
-            "subject": "drive.reduction_ratio",
-            "value": "8–12",
-            "unit": ":1",
-            "baseline": "Domain Pack assumed concept range",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "减速器候选速比为8–12:1，需结合低速响应、最高转速和轮端扭矩进一步闭合。"
-          },
-          {
-            "subject": "drive.cycle_average_efficiency",
-            "value": "88–93",
-            "unit": "%",
-            "baseline": "Domain Pack assumed concept range",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "循环平均效率候选范围为88–93%，但当前没有冻结的循环定义或能耗模型可核验。"
-          },
-          {
-            "subject": "drive.energy_interface_requirements",
-            "value": null,
-            "unit": null,
-            "baseline": "Frozen concept text",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "峰值放电功率、电压平台、持续功率和C-rate尚未在冻结概念中给出，驱动系统功率闭合无法确认。"
-          },
-          {
-            "subject": "drive.wheel_end_adhesion_limit",
-            "value": null,
-            "unit": null,
-            "baseline": "Frozen concept text",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "轮胎附着、驱动轴荷与轮端扭矩数据尚未给出，不能据此确认起步加速或峰值牵引能力。"
-          }
-        ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-      }
-    },
-    "ee": {
-      "status": "assumption",
-      "summary": "采用以区域控制器组织的车载网络，将隐藏式门把手、主动进气格栅、物理按键及机械冗余相关执行器纳入分区供电、状态监测和故障降级管理；关键控制链路应保留明确的安全状态和诊断路径。隐藏式门把手与主动进气格栅增加执行器、传感器和诊断复杂度，但可通过本地控制、非易失故障记录和手动或固定位置降级减少对中央计算的依赖。物理按键保留直接输入通道，以支持盲操作安全；机械冗余相关控制应优先采用失效可控的供电与通信设计。该方案以电气复杂度、线束质量和成本增加为代价换取功能集成与可用性，具体实现仍受带宽预算、静态电流核算和安全需求分解约束。",
-      "directives": [],
-      "evidence_refs": [],
-      "rag_context": [],
-      "assessment": {
-        "project_id": "demo-project",
-        "concept_id": "demo-concept",
-        "concept_version": "brief-v1",
-        "context_manifest_hash": "sha256:demo",
-        "status": "assumption",
-        "summary": "采用以区域控制器组织的车载网络，将隐藏式门把手、主动进气格栅、物理按键及机械冗余相关执行器纳入分区供电、状态监测和故障降级管理；关键控制链路应保留明确的安全状态和诊断路径。隐藏式门把手与主动进气格栅增加执行器、传感器和诊断复杂度，但可通过本地控制、非易失故障记录和手动或固定位置降级减少对中央计算的依赖。物理按键保留直接输入通道，以支持盲操作安全；机械冗余相关控制应优先采用失效可控的供电与通信设计。该方案以电气复杂度、线束质量和成本增加为代价换取功能集成与可用性，具体实现仍受带宽预算、静态电流核算和安全需求分解约束。",
-        "evidence_refs": [],
-        "layer_id": "ee",
-        "property_impacts": [
-          {
-            "description": "区域控制器、执行器供电支路、诊断传感器和新增线束会增加E/E系统质量；概念未提供可核算的增量质量。",
-            "evidence_class": "ASSUMED",
-            "source_ids": [],
-            "engineering_implications": "应将E/E线束与控制器质量纳入质量分解，并使线束质量保持在概念参数带20–40 kg内；当前仅能作为假设边界，不能视为已验证结果。",
-            "confidence": "MEDIUM",
-            "property_id": "mass"
-          },
-          {
-            "description": "隐藏式门把手、主动进气格栅及其诊断和降级电路将增加执行器、控制器、连接器与维修配置成本。",
-            "evidence_class": "INFERRED",
-            "source_ids": [],
-            "engineering_implications": "应通过本地控制、共用诊断机制和物理按键保留控制复杂度；概念未给出成本基线，成本影响方向为增加。",
-            "confidence": "MEDIUM",
-            "property_id": "cost_mek"
-          }
-        ],
-        "claims": [
-          {
-            "subject": "ee.ecu_count",
-            "value": "20–40",
-            "unit": "个",
-            "baseline": "概念参数带：70–100个向20–40个收敛",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "E/E架构目标方向为将ECU数量由70–100个收敛至20–40个，但该范围尚未由项目规格验证。"
-          },
-          {
-            "subject": "ee.zonal_controller_count",
-            "value": "4–6",
-            "unit": "个",
-            "baseline": "概念参数带",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "区域控制器数量采用4–6个作为架构假设范围。"
-          },
-          {
-            "subject": "ee.hpc_count",
-            "value": "1–2",
-            "unit": "个",
-            "baseline": "概念参数带",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "高性能计算平台数量采用1–2个作为架构假设范围。"
-          },
-          {
-            "subject": "ee.can_fd_rate",
-            "value": 2,
-            "unit": "Mbit/s",
-            "baseline": "概念参数带",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "CAN FD链路速率按2 Mbit/s作为架构预算假设，尚未完成具体报文负载核算。"
-          },
-          {
-            "subject": "ee.ethernet_rates",
-            "value": "100M/1G/10G",
-            "unit": "bit/s",
-            "baseline": "概念参数带",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "车载以太网链路速率采用100M、1G和10G bit/s等级作为可选架构范围。"
-          },
-          {
-            "subject": "ee.bandwidth_margin",
-            "value": "≥30",
-            "unit": "%",
-            "baseline": "概念约束：链路带宽余量不少于30%",
-            "evidence_class": "ASSUMED",
-            "confidence": "HIGH",
-            "statement": "各相关通信链路的带宽预算必须保留至少30%的余量，当前报告未提供已完成的链路级核算。"
-          },
-          {
-            "subject": "ee.wire_control_latency",
-            "value": "≤10",
-            "unit": "ms",
-            "baseline": "概念参数带",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "线控执行链路的时延要求按不超过10 ms作为架构假设，须覆盖通信、计算和执行器响应路径。"
-          },
-          {
-            "subject": "ee.harness_mass",
-            "value": "20–40",
-            "unit": "kg",
-            "baseline": "概念参数带",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "线束质量采用20–40 kg作为概念参数范围，并应与质量属性分解保持一致。"
-          },
-          {
-            "subject": "ee.adas_interface_need",
-            "value": "传感器清单、数据率、算力与冗余需求待定义",
-            "unit": null,
-            "baseline": "接口合同",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "E/E架构需要传感器清单、数据率、算力和冗余需求作为输入，当前概念未提供这些数据。"
-          },
-          {
-            "subject": "ee.chassis_interface_need",
-            "value": "线控接口、时延与安全状态待定义",
-            "unit": null,
-            "baseline": "接口合同",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "E/E架构需要线控接口、时延和安全状态定义作为输入，当前概念未提供具体接口数据。"
-          },
-          {
-            "subject": "ee.drive_interface_need",
-            "value": "电驱控制与扭矩安全需求待定义",
-            "unit": null,
-            "baseline": "接口合同",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "E/E架构需要电驱控制与扭矩安全需求定义作为输入，当前概念未提供具体控制边界。"
-          },
-          {
-            "subject": "ee.energy_interface_need",
-            "value": "HV至12V、电源通信与BMS接口待定义",
-            "unit": null,
-            "baseline": "接口合同",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "E/E架构需要HV至12V、电源通信和BMS接口定义作为输入，当前概念未提供具体电源参数。"
-          },
-          {
-            "subject": "ee.safety_requirements",
-            "value": "需覆盖供电、通信、执行冗余及故障安全状态",
-            "unit": null,
-            "baseline": "领域自检约束",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "安全需求应覆盖关键供电、通信和执行功能的冗余、故障检测及降级安全状态，但本报告不作认证或合规结论。"
-          }
-        ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-      }
-    },
-    "thermal": {
-      "status": "assumption",
-      "summary": "建议采用电池、电驱与充电部件共用液冷基础回路，并配置热泵、PTC辅助加热、电池预热及主动进气格栅控制，以支持冬季通勤和快充热管理。电池侧应围绕受控温度窗口和包内温差进行加热、冷却与热扩散抑制；电驱和充电热源通过散热器及旁通控制分配。主动进气格栅用于在低温时减少无效散热、在高热负荷或快充工况增加气流。该架构以能耗和冬季续航稳定性为优先，但会增加阀件、传感器、控制逻辑及维修复杂度，前提是城市通勤与快充工况能够覆盖热策略标定需求。",
-      "directives": [],
-      "evidence_refs": [],
-      "rag_context": [],
-      "assessment": {
-        "project_id": "demo-project",
-        "concept_id": "demo-concept",
-        "concept_version": "brief-v1",
-        "context_manifest_hash": "sha256:demo",
-        "status": "assumption",
-        "summary": "建议采用电池、电驱与充电部件共用液冷基础回路，并配置热泵、PTC辅助加热、电池预热及主动进气格栅控制，以支持冬季通勤和快充热管理。电池侧应围绕受控温度窗口和包内温差进行加热、冷却与热扩散抑制；电驱和充电热源通过散热器及旁通控制分配。主动进气格栅用于在低温时减少无效散热、在高热负荷或快充工况增加气流。该架构以能耗和冬季续航稳定性为优先，但会增加阀件、传感器、控制逻辑及维修复杂度，前提是城市通勤与快充工况能够覆盖热策略标定需求。",
-        "evidence_refs": [],
-        "layer_id": "thermal",
-        "property_impacts": [
-          {
-            "description": "热泵、PTC、电池预热和主动进气格栅共同影响冬季座舱采暖、低温电池运行及快充期间的能量消耗。",
-            "evidence_class": "ASSUMED",
-            "source_ids": [],
-            "engineering_implications": "需要按低温通勤、座舱采暖、快充和电驱高负荷等工况分别标定热管理控制；当前概念未给出低温衰减或续航变化的定量结果。",
-            "confidence": "MEDIUM",
-            "property_id": "efficiency_range"
-          }
-        ],
-        "claims": [
-          {
-            "subject": "thermal.battery_operating_window",
-            "value": "15–35",
-            "unit": "°C",
-            "baseline": "概念文本未定义具体电池工作温度窗口",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "电池建议按15–35 °C工作窗口进行热管理架构设计；该范围为参数带假设，尚未由项目测试或检索证据验证。"
-          },
-          {
-            "subject": "thermal.battery_pack_temperature_uniformity",
-            "value": "≤5",
-            "unit": "K",
-            "baseline": "概念文本未定义包内温差目标",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "电池包内温差建议控制在≤5 K；该值为参数带假设，需在充放电和低温预热工况下确认。"
-          },
-          {
-            "subject": "thermal.cabin_cooling_capacity",
-            "value": "5–8",
-            "unit": "kW",
-            "baseline": "座舱制冷工况，环境条件和乘员热负荷未定义",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "座舱制冷热负荷按5–8 kW参数带进行架构预留；适用工况为座舱制冷需求，具体环境条件和持续时间未知。"
-          },
-          {
-            "subject": "thermal.ptc_heating_power",
-            "value": "4–6",
-            "unit": "kW",
-            "baseline": "低温座舱采暖工况，环境条件和除霜需求未定义",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "PTC辅助制热功率按4–6 kW参数带进行架构预留；适用工况为低温座舱采暖，尚无实测热负荷依据。"
-          },
-          {
-            "subject": "thermal.heat_pump_cop",
-            "value": "2–3",
-            "unit": null,
-            "baseline": "热泵运行工况、环境温度和供回水温度未定义",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "热泵COP按2–3参数带作为概念假设；实际低温采暖效率、除霜影响和控制边界未知。"
-          },
-          {
-            "subject": "thermal.radiator_capacity",
-            "value": "10–30",
-            "unit": "kW",
-            "baseline": "散热器能力，环境风速和冷却液温度未定义",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "散热器能力按10–30 kW参数带进行热管理架构预留；适用工况包括电驱高负荷或快充散热，具体热负荷分配未知。"
-          },
-          {
-            "subject": "thermal.coolant_flow",
-            "value": "10–30",
-            "unit": "L/min",
-            "baseline": "冷却液流量，回路压降和泵效率未定义",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "冷却液流量按10–30 L/min参数带进行回路初始设计；适用工况和各支路流量分配尚未确定。"
-          },
-          {
-            "subject": "thermal.inverter_junction_temperature_limit",
-            "value": "150–175",
-            "unit": "°C",
-            "baseline": "逆变器结温上限，器件型号和降额策略未定义",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "逆变器结温上限按150–175 °C参数带作为热控制边界假设；具体器件限制和保护策略未知。"
-          },
-          {
-            "subject": "thermal.fast_charge_heat_load",
-            "value": null,
-            "unit": null,
-            "baseline": "概念仅提出快充便利性，未给出充电功率、环境条件或热负荷",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "快充工况的电池及充电部件热负荷目前未知，不能据此确认充电效率或热约束满足情况。"
-          }
-        ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-      }
+        "overall_assessment": "FEASIBLE_WITH_CONDITIONS",
+        "domain": "chassis"
+      },
+      "missing_key_metrics": [
+        "chassis.wheelbase_mm",
+        "chassis.tire_outer_y_mm",
+        "chassis.steering_redundancy_defined",
+        "chassis.braking_redundancy_defined"
+      ],
+      "filtered_extra_claims": []
     }
   }
 }
@@ -1661,44 +228,20 @@
 [2] 路由决策: orchestrator -> layer_agent
 [3] Layer Agent（路由 LLM）输出 JSON
 {
-  "status": "unknown",
-  "summary": "该概念需要由车身、底盘、能源、内饰、驱动与热管理领域分别评估其架构可行性及工程权衡。",
-  "reasoning": "调用 body：概念明确提出短前后悬、长轴距、低风阻水滴形轮廓、隐藏式门把手、主动进气格栅以及钢铝混合和可维修性，这些直接触发车身架构、外覆盖件气动、开闭件、前端进气与结构维修分区的评估。调用 chassis：概念要求城市低速滤振、转向响应、机械冗余，并强调车身轻量化、碰撞安全与成本权衡，需评估悬架、转向、制动及承载连接的架构关注点。调用 energy：快充便利性和城市通勤续航是明确的能源系统线索，需评估电池系统、充电接口及能量补给架构。调用 interior：二加一布局、空间感受和少量物理按键是座舱布置、人机工程与盲操作安全的直接触发条件。调用 drive：概念要求动力围绕城市通勤展开，需评估电驱、减速传动和低速响应等驱动架构。调用 thermal：概念明确提出冬季续航稳定性和动力与热管理协同，需评估电池、电驱及乘员舱热管理回路和低温运行策略。未调用 ee：概念未提出明确的电气电子架构、网络、域控制或高压配电问题，现阶段可由能源、驱动和热管理领域覆盖其直接线索。未调用 adas：概念没有驾驶辅助或感知功能要求。未调用其它未注册领域；低风阻外观已由 body 负责。",
+  "status": "supported",
+  "summary": "概念以文字描述为主，调用车身与底盘工具给出工程权衡建议。",
+  "reasoning": "概念强调轻量通勤与城市工况，需要 body 与 chassis 细化文字性建议。",
   "tool_calls": [
     {
       "tool_name": "body",
       "arguments": {
-        "focus": "评估短前后悬与长轴距下的车身骨架、钢铝混合连接、碰撞载荷路径、外覆盖件可维修分区，以及水滴形轮廓、隐藏式门把手和主动进气格栅对气动收益、制造复杂度、维修便利性与成本的影响。"
+        "focus": "低风阻轮廓与轻量化骨架的文字性权衡"
       }
     },
     {
       "tool_name": "chassis",
       "arguments": {
-        "focus": "评估城市低速工况下悬架滤振、转向响应、制动与转向机械冗余的底盘架构，关注舒适性、操稳响应、布置空间、耐久性、维修性与成本之间的取舍。"
-      }
-    },
-    {
-      "tool_name": "energy",
-      "arguments": {
-        "focus": "评估面向高频短途通勤和快充便利性的电池系统、充电接口及高压能量补给架构，关注可用能量、充电可达性、电池寿命、安全隔离、包装空间与成本的权衡。"
-      }
-    },
-    {
-      "tool_name": "interior",
-      "arguments": {
-        "focus": "评估二加一座舱的座椅、腿部与肩部空间、上下车路径、储物和视野布置，并评估少量物理按键在盲操作、误操作防护、信息层级和制造成本方面的取舍。"
-      }
-    },
-    {
-      "tool_name": "drive",
-      "arguments": {
-        "focus": "评估城市通勤场景下电机、减速传动、驱动轴及安装接口的动力架构，关注低速起步平顺性、响应性、效率、噪声振动、可靠性、可维护性与成本。"
-      }
-    },
-    {
-      "tool_name": "thermal",
-      "arguments": {
-        "focus": "评估电池、电驱与乘员舱的热管理回路及低温运行策略，关注快充热约束、冬季续航稳定性、预热能力、热安全、系统复杂度、能耗与成本。"
+        "focus": "城市工况滤振与转向响应的文字性建议"
       }
     }
   ]
@@ -1706,81 +249,18 @@
 [4.1] 车身子 Agent RAG 命中: 无
 [5.1] 车身子 Agent 输出 JSON
 {
-  "status": "assumption",
-  "summary": "车身采用短前后悬、长轴距的钢铝混合骨架，围绕乘员舱形成连续侧围、门槛和前后纵向传力路径，并将外覆盖件划分为可独立拆换的维修分区。钢铝连接、门铰链、门锁及车身硬点需在结构设计中同步定义，材料相容性和连接工艺目前仅能作为工程假设。外形采用低风阻水滴形轮廓、隐藏式门把手和主动进气格栅，气动收益与格栅、把手机构的制造和维修复杂度之间存在取舍。该架构在冻结结构截面、连接方案、碰撞载荷路径和维修分区前，只能判定为有条件可行。",
+  "status": "supported",
+  "domain": "body",
+  "summary": "车身设计以水滴形低风阻轮廓和隐藏式门把手为主，配合钢铝混合骨架按载荷路径选材。造型收益需要与模具、装配和维修可达性权衡；钢铝连接工艺与短前后悬的碰撞传力空间是主要工程约束。当前仅有文字描述，结论限于方向性可行，仍需碰撞与风洞验证。",
   "evidence_refs": [],
-  "claims": [
-    {
-      "subject": "body.wheelbase_range",
-      "value": "2650–3050",
-      "unit": "mm",
-      "baseline": "轿车/SUV概念范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "轴距采用2650–3050 mm的假定概念范围；具体车身轴距未在冻结概念中给出。"
-    },
-    {
-      "subject": "body.overhang_strategy",
-      "value": "短前悬、短后悬",
-      "unit": null,
-      "baseline": "冻结概念文字",
-      "evidence_class": "VERIFIED",
-      "confidence": "HIGH",
-      "statement": "冻结概念明确要求采用短前后悬并以长轴距营造空间感受，但未给出前悬和后悬数值。"
-    },
-    {
-      "subject": "body.cd_range",
-      "value": "0.22–0.30",
-      "unit": null,
-      "baseline": "轿车假定概念范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "水滴形轮廓和隐藏式门把手支持轿车Cd 0.22–0.30的假定范围，但不构成已实现的气动结果。"
-    },
-    {
-      "subject": "body.biw_torsional_stiffness_range",
-      "value": "20000–50000",
-      "unit": "N·m/deg",
-      "baseline": "车身假定概念范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "BIW扭转刚度采用20000–50000 N·m/deg作为假定概念范围，当前没有结构分析或试验数据支持具体值。"
-    },
-    {
-      "subject": "body.front_crash_crumple_length_range",
-      "value": "500–900",
-      "unit": "mm",
-      "baseline": "车身假定概念范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "前舱溃缩长度采用500–900 mm作为假定概念范围，碰撞载荷路径和法规表现尚未得到验证。"
-    },
-    {
-      "subject": "body.mixed_material_joining",
-      "value": "钢铝混合",
-      "unit": null,
-      "baseline": "冻结概念文字",
-      "evidence_class": "VERIFIED",
-      "confidence": "HIGH",
-      "statement": "冻结概念明确采用钢铝混合车身结构；具体材料牌号、连接方式及异种材料耐久相容性仍为UNKNOWN。"
-    }
-  ],
   "property_impacts": [
     {
       "property_id": "mass",
-      "description": "钢铝混合骨架与水滴形外形被设想用于降低车身结构及外饰质量，但概念未提供部件级质量数据。",
-      "engineering_implications": "质量收益取决于钢铝材料分配、连接件增重、局部加强和维修结构设计，不能将材料组合直接等同于已实现的减重。",
+      "description": "钢铝混合骨架按载荷路径选材，理论上比全钢方案更利于减重。",
+      "engineering_implications": "减重收益取决于连接工艺与加强件数量，需与碰撞传力要求一并确认。",
       "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "source_ids": []
-    },
-    {
-      "property_id": "cost_mek",
-      "description": "隐藏式门把手、主动进气格栅和钢铝异种材料连接会增加机构、密封、工艺和维修复杂度。",
-      "engineering_implications": "需通过可拆换外覆盖件、分区维修件和可达连接设计控制制造及售后复杂度；当前无成本或维修工时证据。",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "source_ids": []
+      "source_ids": [],
+      "confidence": "LOW"
     }
   ],
   "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
@@ -1788,467 +268,18 @@
 [4.2] 底盘子 Agent RAG 命中: 无
 [5.2] 底盘子 Agent 输出 JSON
 {
-  "status": "assumption",
-  "summary": "底盘采用面向城市低速工况的舒适性优先架构：悬架、转向、制动、车轮轮胎及副车架围绕短前后悬和长轴距布置，并保留机械转向传递路径与独立于能量回收的摩擦制动回退。转向系统需在EPS辅助下兼顾低速转向响应和机械可控性，悬架则以滤振为主，同时提交轮跳、转向和轮胎负荷包络。该取舍以较复杂的空间布置、质量和维修成本换取舒适性及故障状态下的可控性；当前概念未定义具体冗余等级、K&C目标或耐久结果，因此结论需通过后续工程校核确认。",
+  "status": "supported",
+  "domain": "chassis",
+  "summary": "底盘设计以悬架几何、阻尼与转向匹配改善城市低速滤振和转向响应，并保留制动与转向冗余。长轴距和轻量化车身改变了簧载质量分布，需要在舒适性与侧倾支撑之间取舍。冗余机构会带来布置和质量代价；没有确定性动力学结果时，结论仅为方向性建议。",
   "evidence_refs": [],
-  "claims": [
-    {
-      "subject": "chassis.wheelbase_range",
-      "value": "2650–3050",
-      "unit": "mm",
-      "baseline": "底盘参数带中的概念范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "轴距采用2650–3050 mm作为待校核的概念范围，不能视为已冻结工程目标。"
-    },
-    {
-      "subject": "chassis.track_width_range",
-      "value": "1500–1650",
-      "unit": "mm",
-      "baseline": "底盘参数带中的概念范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "轮距采用1500–1650 mm作为待校核的概念范围，不能视为已冻结工程目标。"
-    },
-    {
-      "subject": "chassis.suspension_travel_range",
-      "value": "前70–100；后80–110",
-      "unit": "mm",
-      "baseline": "底盘参数带中的概念范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "悬架行程的概念范围为前70–100 mm、后80–110 mm，仍需结合轮跳包络和滤振要求校核。"
-    },
-    {
-      "subject": "chassis.steering_ratio_range",
-      "value": "13–17",
-      "unit": ":1",
-      "baseline": "底盘参数带中的概念范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "转向传动比采用13–17:1作为待校核范围，具体转向响应尚无确定性动力学结果支持。"
-    },
-    {
-      "subject": "chassis.steering_mechanical_redundancy",
-      "value": "机械转向传递路径保留；冗余等级未定义",
-      "unit": null,
-      "baseline": "冻结概念提出保留机械冗余",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "概念要求转向保留机械冗余，但具体失效模式、冗余等级和法规符合性尚未确定。"
-    },
-    {
-      "subject": "chassis.braking_regeneration_fallback",
-      "value": "摩擦制动回退需保留",
-      "unit": null,
-      "baseline": "底盘自检约束与概念中的机械冗余要求",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "能量回收失效时仍需保留可用的摩擦制动回退路径，具体制动架构和性能尚未验证。"
-    },
-    {
-      "subject": "chassis.tire_load_capacity_basis",
-      "value": "GVW及轴荷未提供",
-      "unit": null,
-      "baseline": "底盘接口契约要求按GVW校核轮胎负荷能力",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "轮胎负荷能力必须以明确的整备质量、GVW和轴荷口径进行校核，当前输入未给出这些数值。"
-    }
-  ],
   "property_impacts": [
     {
-      "property_id": "package_space",
-      "description": "短前后悬、长轴距、悬架轮跳行程、转向机械路径和制动回退机构共同占用轮罩、副车架及前舱布置空间。",
-      "engineering_implications": "需在冻结外廓内校核悬架塔、副车架硬点、轮跳与转向包络，并为机械转向和摩擦制动回退保留可维修空间；空间约束可能限制悬架行程和转向机构布置自由度。",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "source_ids": []
-    }
-  ],
-  "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-}
-[4.3] 能源子 Agent RAG 命中: 无
-[5.3] 能源子 Agent 输出 JSON
-{
-  "status": "assumption",
-  "summary": "本领域采用面向城市通勤快充便利性和冬季续航稳定性的液冷电池包、高压配电、BMS、充电接口及车载充电控制架构，但冻结概念尚未确定电压平台、可用能量或快充功率。受影响组件包括电芯与模组、包体结构与密封、BMS、接触器和绝缘监测、OBC/DC-DC、充电口及能量管理策略。工程取舍是在有限包装空间和成本约束下优先保证可用能量、低温可用性与充电便利性，同时接受更复杂的热管理和安全隔离要求；该取舍假设车辆主要服务高频短途通勤且具备稳定的充电条件。热失控传播防护、碰撞断电、底部防护、充电兼容性及额定电压层级仍需确认。",
-  "evidence_refs": [],
-  "claims": [
-    {
-      "subject": "energy.voltage_platform",
-      "value": null,
-      "unit": "V",
-      "baseline": "冻结概念未给出；参数带仅提供350–400 V或600–800 V的假设范围",
+      "property_id": "mass",
+      "description": "增加阻尼元件与冗余执行机构会带来底盘质量上升方向的影响。",
+      "engineering_implications": "质量增加会抵消部分轻量化收益，需结合确定性结果确认。",
       "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "电压平台尚未在冻结概念中确定，且必须分别定义标称电压、工作电压和最大电压。"
-    },
-    {
-      "subject": "energy.available_energy",
-      "value": null,
-      "unit": "kWh",
-      "baseline": "参数带为40–120 kWh的假设范围",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "电池可用能量尚未确定，不能据此推导续航或充电时间。"
-    },
-    {
-      "subject": "energy.usable_energy_window",
-      "value": null,
-      "unit": "%",
-      "baseline": "参数带为90–96%的假设范围",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "电池可用窗口尚未确定，需结合寿命、低温性能和安全边界定义。"
-    },
-    {
-      "subject": "energy.peak_fast_charge_power",
-      "value": null,
-      "unit": "kW",
-      "baseline": "参数带为50–150 kW或200–350 kW的假设范围",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "峰值快充功率尚未确定，且快充能力应按10–80%区间和适用温度条件表达。"
-    },
-    {
-      "subject": "energy.battery_pack_mass",
-      "value": null,
-      "unit": "kg",
-      "baseline": "参数带为300–800 kg的假设范围",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "包体质量尚未确定，需在电芯、结构件、热管理和高压安全部件配置明确后确认。"
-    },
-    {
-      "subject": "energy.charging_control",
-      "value": "未定义",
-      "unit": null,
-      "baseline": "冻结概念仅提出快充便利性",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "充电接口、OBC/DC-DC、BMS通信和充电控制策略需形成完整架构，并验证目标充电兼容性。"
-    },
-    {
-      "subject": "energy.hv_safety_protection",
-      "value": "未定义",
-      "unit": null,
-      "baseline": "冻结概念未给出安全隔离细节",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "高压互锁、绝缘监测、碰撞断电、底部防护和热扩散防护方案尚未定义。"
-    }
-  ],
-  "property_impacts": [
-    {
-      "property_id": "efficiency_range",
-      "description": "电池可用窗口、低温热管理和充电策略将共同影响城市通勤场景的可用能量与续航表现。",
-      "engineering_implications": "需明确续航工况、低温温度窗、可用窗口及快充前后的能量管理边界，不能仅依据电池容量推定续航或充电时间。",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "source_ids": []
-    }
-  ],
-  "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-}
-[4.4] 座舱子 Agent RAG 命中: 无
-[5.4] 座舱子 Agent 输出 JSON
-{
-  "status": "assumption",
-  "summary": "座舱采用二加一座椅布局，配合少量物理按键和屏幕形成分层交互；受影响组件包括前后排座椅、座椅固定点、地板、门洞、方向盘/踏板区域、中控屏、储物空间及视野区域。二加一布局有利于通勤场景下的座舱通道与布置灵活性，但会压缩后排横向及腿部空间，具体程度取决于车身、地板和座椅几何。保留物理按键可支持盲操作和接管提示，但会增加面板空间、零件数量与制造成本；该取舍假设高频安全相关操作需要直接触达。当前未提供足以确认H点、头部空间、储物容积、座舱功耗或HVAC布置的冻结尺寸与证据。",
-  "evidence_refs": [],
-  "claims": [
-    {
-      "subject": "interior.layout_2_plus_1",
-      "value": "2+1",
-      "unit": null,
-      "baseline": null,
-      "evidence_class": "VERIFIED",
-      "confidence": "HIGH",
-      "statement": "冻结概念明确采用二加一座舱布局；其对后排横向、腿部空间和进出路径的具体影响尚未由尺寸数据验证。"
-    },
-    {
-      "subject": "interior.h30",
-      "value": null,
-      "unit": "mm",
-      "baseline": "轿车参数带220–320 mm；SUV参数带280–380 mm",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "H30尚未确定；车身类型和地板高度基准均未提供，因此不能在地板高度假设明确前选定轿车或SUV参数带。"
-    },
-    {
-      "subject": "interior.h61",
-      "value": null,
-      "unit": "mm",
-      "baseline": "前排头部空间参数带≥950 mm",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "H61尚未确定；必须先明确座椅H点、顶棚和地板高度假设，现有概念文本不足以确认前排头部空间是否达到参数带。"
-    },
-    {
-      "subject": "interior.physical_controls",
-      "value": "少量物理按键",
-      "unit": null,
-      "baseline": null,
-      "evidence_class": "VERIFIED",
-      "confidence": "HIGH",
-      "statement": "冻结概念明确保留少量物理按键；其架构作用是支持高频操作的盲操作和误操作防护，但按键数量、位置及功能分配尚未定义。"
-    },
-    {
-      "subject": "interior.cabin_power",
-      "value": null,
-      "unit": null,
-      "baseline": null,
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "座舱屏幕、交互和相关控制的功耗量级及来源未在冻结概念或检索证据中提供，不能给出功耗数值。"
-    },
-    {
-      "subject": "interior.hvac_layout",
-      "value": null,
-      "unit": null,
-      "baseline": null,
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "HVAC体积、风道、出风口和除霜布置尚未提供；座舱架构需预留其布置空间和风量需求，但当前不能确认具体需求。"
-    },
-    {
-      "subject": "interior.luggage_volume",
-      "value": null,
-      "unit": "L",
-      "baseline": "轿车350–500 L；SUV450–650 L，测量口径未定义",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "行李厢容积尚未确定；车身类型、座椅状态及测量口径均未提供，不能从概念文本推定容积。"
-    }
-  ],
-  "property_impacts": [
-    {
-      "property_id": "package_space",
-      "description": "二加一座椅、座椅固定点、中控屏、物理按键和储物区域共同占用座舱布置空间；后排横向与腿部空间以及储物容积尚不能由现有概念文本确认。",
-      "engineering_implications": "需在地板高度、座椅滑轨行程、门洞路径、中控宽度和储物开口之间进行座舱几何闭合；H30/H61及行李容积必须在明确地板基准和测量口径后确认。",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "source_ids": []
-    }
-  ],
-  "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-}
-[4.5] 电驱子 Agent RAG 命中: 无
-[5.5] 电驱子 Agent 输出 JSON
-{
-  "status": "assumption",
-  "summary": "建议采用紧凑型一体化电驱架构，将电机、逆变器、单级减速器、差速机构及驱动轴接口集成于电驱桥内，并通过细腻扭矩控制改善城市低速起步平顺性与响应性。低风阻城市通勤定位适合优先优化循环效率、低速NVH和可维护性，同时保留必要的悬置与半轴接口适配空间。采用较高转速电机配合中等减速比可缩小电驱体积并提升效率，但会增加齿轮啮合、转子及控制系统对NVH和耐久设计的敏感性；相关参数仍需按概念范围和后续能量能力确认。",
-  "evidence_refs": [],
-  "claims": [
-    {
-      "subject": "drive.architecture",
-      "value": "一体化电驱桥，包含电机、逆变器、减速器、差速机构和驱动轴接口",
-      "unit": null,
-      "baseline": "概念文本未冻结具体电驱拓扑",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "建议采用一体化电驱桥架构以满足城市通勤对紧凑性、响应性、可维护性和NVH的综合要求。"
-    },
-    {
-      "subject": "drive.peak_power",
-      "value": "100–350",
-      "unit": "kW",
-      "baseline": "动力领域参数带为概念假设范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "峰值功率处于100–350 kW的假设概念范围内，尚不能视为冻结目标。"
-    },
-    {
-      "subject": "drive.continuous_power_ratio",
-      "value": "40–60",
-      "unit": "% of peak power",
-      "baseline": "动力领域参数带为概念假设范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "持续功率假设为峰值功率的40–60%，其适用性仍需结合城市通勤热负荷确认。"
-    },
-    {
-      "subject": "drive.peak_torque",
-      "value": "200–500",
-      "unit": "N·m",
-      "baseline": "动力领域参数带为概念假设范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "峰值电机扭矩处于200–500 N·m的假设概念范围内，低速轮端输出仍需受附着条件约束。"
-    },
-    {
-      "subject": "drive.maximum_speed",
-      "value": "16000–20000",
-      "unit": "rpm",
-      "baseline": "动力领域参数带为概念假设范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "电机最高转速处于16000–20000 rpm的假设概念范围内。"
-    },
-    {
-      "subject": "drive.base_speed",
-      "value": "4000–6000",
-      "unit": "rpm",
-      "baseline": "动力领域参数带为概念假设范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "电机基速处于4000–6000 rpm的假设概念范围内。"
-    },
-    {
-      "subject": "drive.reduction_ratio",
-      "value": "8–12:1",
-      "unit": null,
-      "baseline": "动力领域参数带为概念假设范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "减速器速比处于8–12:1的假设概念范围内，具体取值需在性能、效率和NVH之间确定。"
-    },
-    {
-      "subject": "drive.efficiency",
-      "value": "峰值95–97；循环平均88–93",
-      "unit": "%",
-      "baseline": "动力领域参数带为概念假设范围",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "statement": "峰值效率假设为95–97%，循环平均效率假设为88–93%，两者均不是已验证结果。"
-    },
-    {
-      "subject": "drive.energy_input_requirements",
-      "value": "峰值放电功率、电压平台、持续功率与C-rate未知",
-      "unit": null,
-      "baseline": "概念文本未提供动力能源参数",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "电驱功率闭合所需的峰值放电功率、电压平台、持续功率和C-rate尚未确定。"
-    },
-    {
-      "subject": "drive.mechanical_interface_requirements",
-      "value": "半轴、差速器、轮胎附着和悬置条件未知",
-      "unit": null,
-      "baseline": "概念文本未提供驱动端接口参数",
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "驱动轴、差速器、轮胎附着及悬置接口的具体约束尚未确定，不能据此宣称加速或结构符合性。"
-    }
-  ],
-  "property_impacts": [
-    {
-      "property_id": "efficiency_range",
-      "description": "城市通勤电驱应以高频低速工况下的循环效率为主要优化方向，并通过电机、逆变器和减速器集成降低传动损失。",
-      "engineering_implications": "需要统一电驱效率口径并覆盖低速起步、频繁加减速和持续巡航工况；峰值效率不能替代循环平均效率判断。",
-      "evidence_class": "ASSUMED",
-      "confidence": "MEDIUM",
-      "source_ids": []
-    }
-  ],
-  "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-}
-[4.6] 热管理子 Agent RAG 命中: 无
-[5.6] 热管理子 Agent 输出 JSON
-{
-  "status": "assumption",
-  "summary": "建议采用电池、电驱与乘员舱可切换的集成液冷回路，配置热泵、PTC、散热器、阀组、泵和必要的预热支路，以支持快充热约束和冬季运行稳定性。受影响组件包括电池包冷却板、电机与逆变器冷却支路、座舱换热器、热泵/压缩机、PTC、冷却液泵阀及热管理控制器。该方案以系统复杂度、质量和成本增加为代价，换取低温预热、余热利用、充电热管理和温度均匀性能力；其成立前提是允许增加回路与控制组件，并通过热扩散抑制设计及验证确认热安全边界。当前数值范围均为概念阶段假定，尚不足以形成最终容量或性能结论。",
-  "claims": [
-    {
-      "subject": "thermal.battery_operating_window",
-      "value": "15–35",
-      "unit": "°C",
-      "baseline": null,
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "电池单体工作温度窗口暂按概念参数范围15–35 °C假定，适用于电池正常运行工况，尚未由项目证据验证。"
-    },
-    {
-      "subject": "thermal.battery_pack_temperature_uniformity",
-      "value": "≤5",
-      "unit": "K",
-      "baseline": null,
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "电池包内温差暂按不大于5 K假定，适用于电池热管理设计目标，尚未由项目证据验证。"
-    },
-    {
-      "subject": "thermal.cabin_cooling_capacity",
-      "value": "5–8",
-      "unit": "kW",
-      "baseline": null,
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "座舱制冷能力暂按5–8 kW假定，适用于座舱制冷热负荷工况，具体环境条件和热负荷来源尚未确定。"
-    },
-    {
-      "subject": "thermal.ptc_heating_capacity",
-      "value": "4–6",
-      "unit": "kW",
-      "baseline": null,
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "PTC制热能力暂按4–6 kW假定，适用于低温座舱采暖及除霜需求工况，尚未由项目证据验证。"
-    },
-    {
-      "subject": "thermal.heat_pump_cop",
-      "value": "2–3",
-      "unit": null,
-      "baseline": null,
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "热泵COP暂按2–3假定，适用于低温采暖工况，未指定环境温度、供水温度或系统状态。"
-    },
-    {
-      "subject": "thermal.radiator_capacity",
-      "value": "10–30",
-      "unit": "kW",
-      "baseline": null,
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "散热器能力暂按10–30 kW假定，适用于需要向环境排热的运行工况，尚未确定边界温度和风量条件。"
-    },
-    {
-      "subject": "thermal.coolant_flow",
-      "value": "10–30",
-      "unit": "L/min",
-      "baseline": null,
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "冷却液流量暂按10–30 L/min假定，适用于热管理回路运行工况，尚未确定各支路阻力和控制点。"
-    },
-    {
-      "subject": "thermal.inverter_junction_temperature_limit",
-      "value": "150–175",
-      "unit": "°C",
-      "baseline": null,
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "statement": "逆变器结温上限暂按150–175 °C范围假定，适用于驱动高热负荷工况，具体器件限制尚未由项目证据确认。"
-    },
-    {
-      "subject": "thermal.low_temperature_strategy",
-      "value": "UNKNOWN",
-      "unit": null,
-      "baseline": null,
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "低温运行应采用电池预热、热泵与PTC协同并利用可用余热的策略，但预热功率、时间、低温衰减及续航影响尚未确定。"
-    },
-    {
-      "subject": "thermal.fast_charge_heat_constraint",
-      "value": "UNKNOWN",
-      "unit": null,
-      "baseline": null,
-      "evidence_class": "UNKNOWN",
-      "confidence": "LOW",
-      "statement": "快充工况需要受控的电池热负荷、温度窗口和冷却能力，但快充电流、环境条件及允许热负荷尚未确定。"
-    }
-  ],
-  "property_impacts": [
-    {
-      "property_id": "efficiency_range",
-      "description": "集成热泵、PTC与电池/电驱余热回收可改善低温运行的热能利用，但实际续航收益取决于环境、车速、座舱负荷、预热时长和控制策略。",
-      "engineering_implications": "需要在低温启动、快充、座舱采暖和驱动余热工况下确定热源优先级及控制边界；当前不应将续航改善视为已验证结果。",
-      "evidence_class": "ASSUMED",
-      "confidence": "LOW",
-      "source_ids": []
+      "source_ids": [],
+      "confidence": "LOW"
     }
   ],
   "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
@@ -2257,662 +288,104 @@
 {
   "node_status": {
     "orchestrator": "supported",
-    "layer_agent": "assumption"
+    "layer_agent": "supported"
   },
   "tool_calls": [
     {
       "tool_name": "body",
       "arguments": {
-        "focus": "评估短前后悬与长轴距下的车身骨架、钢铝混合连接、碰撞载荷路径、外覆盖件可维修分区，以及水滴形轮廓、隐藏式门把手和主动进气格栅对气动收益、制造复杂度、维修便利性与成本的影响。"
+        "focus": "低风阻轮廓与轻量化骨架的文字性权衡"
       },
-      "status": "assumption"
+      "status": "supported"
     },
     {
       "tool_name": "chassis",
       "arguments": {
-        "focus": "评估城市低速工况下悬架滤振、转向响应、制动与转向机械冗余的底盘架构，关注舒适性、操稳响应、布置空间、耐久性、维修性与成本之间的取舍。"
+        "focus": "城市工况滤振与转向响应的文字性建议"
       },
-      "status": "assumption"
-    },
-    {
-      "tool_name": "energy",
-      "arguments": {
-        "focus": "评估面向高频短途通勤和快充便利性的电池系统、充电接口及高压能量补给架构，关注可用能量、充电可达性、电池寿命、安全隔离、包装空间与成本的权衡。"
-      },
-      "status": "assumption"
-    },
-    {
-      "tool_name": "interior",
-      "arguments": {
-        "focus": "评估二加一座舱的座椅、腿部与肩部空间、上下车路径、储物和视野布置，并评估少量物理按键在盲操作、误操作防护、信息层级和制造成本方面的取舍。"
-      },
-      "status": "assumption"
-    },
-    {
-      "tool_name": "drive",
-      "arguments": {
-        "focus": "评估城市通勤场景下电机、减速传动、驱动轴及安装接口的动力架构，关注低速起步平顺性、响应性、效率、噪声振动、可靠性、可维护性与成本。"
-      },
-      "status": "assumption"
-    },
-    {
-      "tool_name": "thermal",
-      "arguments": {
-        "focus": "评估电池、电驱与乘员舱的热管理回路及低温运行策略，关注快充热约束、冬季续航稳定性、预热能力、热安全、系统复杂度、能耗与成本。"
-      },
-      "status": "assumption"
+      "status": "supported"
     }
   ],
   "tool_results": {
     "body": {
-      "status": "assumption",
-      "summary": "车身采用短前后悬、长轴距的钢铝混合骨架，围绕乘员舱形成连续侧围、门槛和前后纵向传力路径，并将外覆盖件划分为可独立拆换的维修分区。钢铝连接、门铰链、门锁及车身硬点需在结构设计中同步定义，材料相容性和连接工艺目前仅能作为工程假设。外形采用低风阻水滴形轮廓、隐藏式门把手和主动进气格栅，气动收益与格栅、把手机构的制造和维修复杂度之间存在取舍。该架构在冻结结构截面、连接方案、碰撞载荷路径和维修分区前，只能判定为有条件可行。",
+      "status": "supported",
+      "summary": "车身设计以水滴形低风阻轮廓和隐藏式门把手为主，配合钢铝混合骨架按载荷路径选材。造型收益需要与模具、装配和维修可达性权衡；钢铝连接工艺与短前后悬的碰撞传力空间是主要工程约束。当前仅有文字描述，结论限于方向性可行，仍需碰撞与风洞验证。",
       "directives": [],
       "evidence_refs": [],
       "rag_context": [],
+      "upstream_handoffs": [],
       "assessment": {
         "project_id": "demo-project",
         "concept_id": "demo-concept",
         "concept_version": "brief-v1",
         "context_manifest_hash": "sha256:demo",
-        "status": "assumption",
-        "summary": "车身采用短前后悬、长轴距的钢铝混合骨架，围绕乘员舱形成连续侧围、门槛和前后纵向传力路径，并将外覆盖件划分为可独立拆换的维修分区。钢铝连接、门铰链、门锁及车身硬点需在结构设计中同步定义，材料相容性和连接工艺目前仅能作为工程假设。外形采用低风阻水滴形轮廓、隐藏式门把手和主动进气格栅，气动收益与格栅、把手机构的制造和维修复杂度之间存在取舍。该架构在冻结结构截面、连接方案、碰撞载荷路径和维修分区前，只能判定为有条件可行。",
+        "status": "supported",
+        "summary": "车身设计以水滴形低风阻轮廓和隐藏式门把手为主，配合钢铝混合骨架按载荷路径选材。造型收益需要与模具、装配和维修可达性权衡；钢铝连接工艺与短前后悬的碰撞传力空间是主要工程约束。当前仅有文字描述，结论限于方向性可行，仍需碰撞与风洞验证。",
         "evidence_refs": [],
         "layer_id": "body",
         "property_impacts": [
           {
-            "description": "钢铝混合骨架与水滴形外形被设想用于降低车身结构及外饰质量，但概念未提供部件级质量数据。",
+            "description": "钢铝混合骨架按载荷路径选材，理论上比全钢方案更利于减重。",
             "evidence_class": "ASSUMED",
             "source_ids": [],
-            "engineering_implications": "质量收益取决于钢铝材料分配、连接件增重、局部加强和维修结构设计，不能将材料组合直接等同于已实现的减重。",
+            "engineering_implications": "减重收益取决于连接工艺与加强件数量，需与碰撞传力要求一并确认。",
             "confidence": "LOW",
             "property_id": "mass"
-          },
-          {
-            "description": "隐藏式门把手、主动进气格栅和钢铝异种材料连接会增加机构、密封、工艺和维修复杂度。",
-            "evidence_class": "ASSUMED",
-            "source_ids": [],
-            "engineering_implications": "需通过可拆换外覆盖件、分区维修件和可达连接设计控制制造及售后复杂度；当前无成本或维修工时证据。",
-            "confidence": "LOW",
-            "property_id": "cost_mek"
           }
         ],
-        "claims": [
-          {
-            "subject": "body.wheelbase_range",
-            "value": "2650–3050",
-            "unit": "mm",
-            "baseline": "轿车/SUV概念范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "轴距采用2650–3050 mm的假定概念范围；具体车身轴距未在冻结概念中给出。"
-          },
-          {
-            "subject": "body.overhang_strategy",
-            "value": "短前悬、短后悬",
-            "unit": null,
-            "baseline": "冻结概念文字",
-            "evidence_class": "VERIFIED",
-            "confidence": "HIGH",
-            "statement": "冻结概念明确要求采用短前后悬并以长轴距营造空间感受，但未给出前悬和后悬数值。"
-          },
-          {
-            "subject": "body.cd_range",
-            "value": "0.22–0.30",
-            "unit": null,
-            "baseline": "轿车假定概念范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "水滴形轮廓和隐藏式门把手支持轿车Cd 0.22–0.30的假定范围，但不构成已实现的气动结果。"
-          },
-          {
-            "subject": "body.biw_torsional_stiffness_range",
-            "value": "20000–50000",
-            "unit": "N·m/deg",
-            "baseline": "车身假定概念范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "BIW扭转刚度采用20000–50000 N·m/deg作为假定概念范围，当前没有结构分析或试验数据支持具体值。"
-          },
-          {
-            "subject": "body.front_crash_crumple_length_range",
-            "value": "500–900",
-            "unit": "mm",
-            "baseline": "车身假定概念范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "前舱溃缩长度采用500–900 mm作为假定概念范围，碰撞载荷路径和法规表现尚未得到验证。"
-          },
-          {
-            "subject": "body.mixed_material_joining",
-            "value": "钢铝混合",
-            "unit": null,
-            "baseline": "冻结概念文字",
-            "evidence_class": "VERIFIED",
-            "confidence": "HIGH",
-            "statement": "冻结概念明确采用钢铝混合车身结构；具体材料牌号、连接方式及异种材料耐久相容性仍为UNKNOWN。"
-          }
-        ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-      }
+        "overall_assessment": "FEASIBLE_WITH_CONDITIONS",
+        "domain": "body"
+      },
+      "missing_key_metrics": [
+        "body.wheelbase_mm",
+        "body.overall_width_mm",
+        "body.overall_height_mm",
+        "body.cd",
+        "body.min_ground_clearance_mm_gvw"
+      ],
+      "filtered_extra_claims": []
     },
     "chassis": {
-      "status": "assumption",
-      "summary": "底盘采用面向城市低速工况的舒适性优先架构：悬架、转向、制动、车轮轮胎及副车架围绕短前后悬和长轴距布置，并保留机械转向传递路径与独立于能量回收的摩擦制动回退。转向系统需在EPS辅助下兼顾低速转向响应和机械可控性，悬架则以滤振为主，同时提交轮跳、转向和轮胎负荷包络。该取舍以较复杂的空间布置、质量和维修成本换取舒适性及故障状态下的可控性；当前概念未定义具体冗余等级、K&C目标或耐久结果，因此结论需通过后续工程校核确认。",
+      "status": "supported",
+      "summary": "底盘设计以悬架几何、阻尼与转向匹配改善城市低速滤振和转向响应，并保留制动与转向冗余。长轴距和轻量化车身改变了簧载质量分布，需要在舒适性与侧倾支撑之间取舍。冗余机构会带来布置和质量代价；没有确定性动力学结果时，结论仅为方向性建议。",
       "directives": [],
       "evidence_refs": [],
       "rag_context": [],
+      "upstream_handoffs": [
+        {
+          "from_domain": "body",
+          "status": "supported"
+        }
+      ],
       "assessment": {
         "project_id": "demo-project",
         "concept_id": "demo-concept",
         "concept_version": "brief-v1",
         "context_manifest_hash": "sha256:demo",
-        "status": "assumption",
-        "summary": "底盘采用面向城市低速工况的舒适性优先架构：悬架、转向、制动、车轮轮胎及副车架围绕短前后悬和长轴距布置，并保留机械转向传递路径与独立于能量回收的摩擦制动回退。转向系统需在EPS辅助下兼顾低速转向响应和机械可控性，悬架则以滤振为主，同时提交轮跳、转向和轮胎负荷包络。该取舍以较复杂的空间布置、质量和维修成本换取舒适性及故障状态下的可控性；当前概念未定义具体冗余等级、K&C目标或耐久结果，因此结论需通过后续工程校核确认。",
+        "status": "supported",
+        "summary": "底盘设计以悬架几何、阻尼与转向匹配改善城市低速滤振和转向响应，并保留制动与转向冗余。长轴距和轻量化车身改变了簧载质量分布，需要在舒适性与侧倾支撑之间取舍。冗余机构会带来布置和质量代价；没有确定性动力学结果时，结论仅为方向性建议。",
         "evidence_refs": [],
         "layer_id": "chassis",
         "property_impacts": [
           {
-            "description": "短前后悬、长轴距、悬架轮跳行程、转向机械路径和制动回退机构共同占用轮罩、副车架及前舱布置空间。",
-            "evidence_class": "ASSUMED",
+            "description": "增加阻尼元件与冗余执行机构会带来底盘质量上升方向的影响。",
+            "evidence_class": "UNKNOWN",
             "source_ids": [],
-            "engineering_implications": "需在冻结外廓内校核悬架塔、副车架硬点、轮跳与转向包络，并为机械转向和摩擦制动回退保留可维修空间；空间约束可能限制悬架行程和转向机构布置自由度。",
-            "confidence": "MEDIUM",
-            "property_id": "package_space"
+            "engineering_implications": "质量增加会抵消部分轻量化收益，需结合确定性结果确认。",
+            "confidence": "LOW",
+            "property_id": "mass"
           }
         ],
-        "claims": [
-          {
-            "subject": "chassis.wheelbase_range",
-            "value": "2650–3050",
-            "unit": "mm",
-            "baseline": "底盘参数带中的概念范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "轴距采用2650–3050 mm作为待校核的概念范围，不能视为已冻结工程目标。"
-          },
-          {
-            "subject": "chassis.track_width_range",
-            "value": "1500–1650",
-            "unit": "mm",
-            "baseline": "底盘参数带中的概念范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "轮距采用1500–1650 mm作为待校核的概念范围，不能视为已冻结工程目标。"
-          },
-          {
-            "subject": "chassis.suspension_travel_range",
-            "value": "前70–100；后80–110",
-            "unit": "mm",
-            "baseline": "底盘参数带中的概念范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "悬架行程的概念范围为前70–100 mm、后80–110 mm，仍需结合轮跳包络和滤振要求校核。"
-          },
-          {
-            "subject": "chassis.steering_ratio_range",
-            "value": "13–17",
-            "unit": ":1",
-            "baseline": "底盘参数带中的概念范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "转向传动比采用13–17:1作为待校核范围，具体转向响应尚无确定性动力学结果支持。"
-          },
-          {
-            "subject": "chassis.steering_mechanical_redundancy",
-            "value": "机械转向传递路径保留；冗余等级未定义",
-            "unit": null,
-            "baseline": "冻结概念提出保留机械冗余",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "概念要求转向保留机械冗余，但具体失效模式、冗余等级和法规符合性尚未确定。"
-          },
-          {
-            "subject": "chassis.braking_regeneration_fallback",
-            "value": "摩擦制动回退需保留",
-            "unit": null,
-            "baseline": "底盘自检约束与概念中的机械冗余要求",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "能量回收失效时仍需保留可用的摩擦制动回退路径，具体制动架构和性能尚未验证。"
-          },
-          {
-            "subject": "chassis.tire_load_capacity_basis",
-            "value": "GVW及轴荷未提供",
-            "unit": null,
-            "baseline": "底盘接口契约要求按GVW校核轮胎负荷能力",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "轮胎负荷能力必须以明确的整备质量、GVW和轴荷口径进行校核，当前输入未给出这些数值。"
-          }
-        ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-      }
-    },
-    "energy": {
-      "status": "assumption",
-      "summary": "本领域采用面向城市通勤快充便利性和冬季续航稳定性的液冷电池包、高压配电、BMS、充电接口及车载充电控制架构，但冻结概念尚未确定电压平台、可用能量或快充功率。受影响组件包括电芯与模组、包体结构与密封、BMS、接触器和绝缘监测、OBC/DC-DC、充电口及能量管理策略。工程取舍是在有限包装空间和成本约束下优先保证可用能量、低温可用性与充电便利性，同时接受更复杂的热管理和安全隔离要求；该取舍假设车辆主要服务高频短途通勤且具备稳定的充电条件。热失控传播防护、碰撞断电、底部防护、充电兼容性及额定电压层级仍需确认。",
-      "directives": [],
-      "evidence_refs": [],
-      "rag_context": [],
-      "assessment": {
-        "project_id": "demo-project",
-        "concept_id": "demo-concept",
-        "concept_version": "brief-v1",
-        "context_manifest_hash": "sha256:demo",
-        "status": "assumption",
-        "summary": "本领域采用面向城市通勤快充便利性和冬季续航稳定性的液冷电池包、高压配电、BMS、充电接口及车载充电控制架构，但冻结概念尚未确定电压平台、可用能量或快充功率。受影响组件包括电芯与模组、包体结构与密封、BMS、接触器和绝缘监测、OBC/DC-DC、充电口及能量管理策略。工程取舍是在有限包装空间和成本约束下优先保证可用能量、低温可用性与充电便利性，同时接受更复杂的热管理和安全隔离要求；该取舍假设车辆主要服务高频短途通勤且具备稳定的充电条件。热失控传播防护、碰撞断电、底部防护、充电兼容性及额定电压层级仍需确认。",
-        "evidence_refs": [],
-        "layer_id": "energy",
-        "property_impacts": [
-          {
-            "description": "电池可用窗口、低温热管理和充电策略将共同影响城市通勤场景的可用能量与续航表现。",
-            "evidence_class": "ASSUMED",
-            "source_ids": [],
-            "engineering_implications": "需明确续航工况、低温温度窗、可用窗口及快充前后的能量管理边界，不能仅依据电池容量推定续航或充电时间。",
-            "confidence": "MEDIUM",
-            "property_id": "efficiency_range"
-          }
-        ],
-        "claims": [
-          {
-            "subject": "energy.voltage_platform",
-            "value": null,
-            "unit": "V",
-            "baseline": "冻结概念未给出；参数带仅提供350–400 V或600–800 V的假设范围",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "电压平台尚未在冻结概念中确定，且必须分别定义标称电压、工作电压和最大电压。"
-          },
-          {
-            "subject": "energy.available_energy",
-            "value": null,
-            "unit": "kWh",
-            "baseline": "参数带为40–120 kWh的假设范围",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "电池可用能量尚未确定，不能据此推导续航或充电时间。"
-          },
-          {
-            "subject": "energy.usable_energy_window",
-            "value": null,
-            "unit": "%",
-            "baseline": "参数带为90–96%的假设范围",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "电池可用窗口尚未确定，需结合寿命、低温性能和安全边界定义。"
-          },
-          {
-            "subject": "energy.peak_fast_charge_power",
-            "value": null,
-            "unit": "kW",
-            "baseline": "参数带为50–150 kW或200–350 kW的假设范围",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "峰值快充功率尚未确定，且快充能力应按10–80%区间和适用温度条件表达。"
-          },
-          {
-            "subject": "energy.battery_pack_mass",
-            "value": null,
-            "unit": "kg",
-            "baseline": "参数带为300–800 kg的假设范围",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "包体质量尚未确定，需在电芯、结构件、热管理和高压安全部件配置明确后确认。"
-          },
-          {
-            "subject": "energy.charging_control",
-            "value": "未定义",
-            "unit": null,
-            "baseline": "冻结概念仅提出快充便利性",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "充电接口、OBC/DC-DC、BMS通信和充电控制策略需形成完整架构，并验证目标充电兼容性。"
-          },
-          {
-            "subject": "energy.hv_safety_protection",
-            "value": "未定义",
-            "unit": null,
-            "baseline": "冻结概念未给出安全隔离细节",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "高压互锁、绝缘监测、碰撞断电、底部防护和热扩散防护方案尚未定义。"
-          }
-        ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-      }
-    },
-    "interior": {
-      "status": "assumption",
-      "summary": "座舱采用二加一座椅布局，配合少量物理按键和屏幕形成分层交互；受影响组件包括前后排座椅、座椅固定点、地板、门洞、方向盘/踏板区域、中控屏、储物空间及视野区域。二加一布局有利于通勤场景下的座舱通道与布置灵活性，但会压缩后排横向及腿部空间，具体程度取决于车身、地板和座椅几何。保留物理按键可支持盲操作和接管提示，但会增加面板空间、零件数量与制造成本；该取舍假设高频安全相关操作需要直接触达。当前未提供足以确认H点、头部空间、储物容积、座舱功耗或HVAC布置的冻结尺寸与证据。",
-      "directives": [],
-      "evidence_refs": [],
-      "rag_context": [],
-      "assessment": {
-        "project_id": "demo-project",
-        "concept_id": "demo-concept",
-        "concept_version": "brief-v1",
-        "context_manifest_hash": "sha256:demo",
-        "status": "assumption",
-        "summary": "座舱采用二加一座椅布局，配合少量物理按键和屏幕形成分层交互；受影响组件包括前后排座椅、座椅固定点、地板、门洞、方向盘/踏板区域、中控屏、储物空间及视野区域。二加一布局有利于通勤场景下的座舱通道与布置灵活性，但会压缩后排横向及腿部空间，具体程度取决于车身、地板和座椅几何。保留物理按键可支持盲操作和接管提示，但会增加面板空间、零件数量与制造成本；该取舍假设高频安全相关操作需要直接触达。当前未提供足以确认H点、头部空间、储物容积、座舱功耗或HVAC布置的冻结尺寸与证据。",
-        "evidence_refs": [],
-        "layer_id": "interior",
-        "property_impacts": [
-          {
-            "description": "二加一座椅、座椅固定点、中控屏、物理按键和储物区域共同占用座舱布置空间；后排横向与腿部空间以及储物容积尚不能由现有概念文本确认。",
-            "evidence_class": "ASSUMED",
-            "source_ids": [],
-            "engineering_implications": "需在地板高度、座椅滑轨行程、门洞路径、中控宽度和储物开口之间进行座舱几何闭合；H30/H61及行李容积必须在明确地板基准和测量口径后确认。",
-            "confidence": "LOW",
-            "property_id": "package_space"
-          }
-        ],
-        "claims": [
-          {
-            "subject": "interior.layout_2_plus_1",
-            "value": "2+1",
-            "unit": null,
-            "baseline": null,
-            "evidence_class": "VERIFIED",
-            "confidence": "HIGH",
-            "statement": "冻结概念明确采用二加一座舱布局；其对后排横向、腿部空间和进出路径的具体影响尚未由尺寸数据验证。"
-          },
-          {
-            "subject": "interior.h30",
-            "value": null,
-            "unit": "mm",
-            "baseline": "轿车参数带220–320 mm；SUV参数带280–380 mm",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "H30尚未确定；车身类型和地板高度基准均未提供，因此不能在地板高度假设明确前选定轿车或SUV参数带。"
-          },
-          {
-            "subject": "interior.h61",
-            "value": null,
-            "unit": "mm",
-            "baseline": "前排头部空间参数带≥950 mm",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "H61尚未确定；必须先明确座椅H点、顶棚和地板高度假设，现有概念文本不足以确认前排头部空间是否达到参数带。"
-          },
-          {
-            "subject": "interior.physical_controls",
-            "value": "少量物理按键",
-            "unit": null,
-            "baseline": null,
-            "evidence_class": "VERIFIED",
-            "confidence": "HIGH",
-            "statement": "冻结概念明确保留少量物理按键；其架构作用是支持高频操作的盲操作和误操作防护，但按键数量、位置及功能分配尚未定义。"
-          },
-          {
-            "subject": "interior.cabin_power",
-            "value": null,
-            "unit": null,
-            "baseline": null,
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "座舱屏幕、交互和相关控制的功耗量级及来源未在冻结概念或检索证据中提供，不能给出功耗数值。"
-          },
-          {
-            "subject": "interior.hvac_layout",
-            "value": null,
-            "unit": null,
-            "baseline": null,
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "HVAC体积、风道、出风口和除霜布置尚未提供；座舱架构需预留其布置空间和风量需求，但当前不能确认具体需求。"
-          },
-          {
-            "subject": "interior.luggage_volume",
-            "value": null,
-            "unit": "L",
-            "baseline": "轿车350–500 L；SUV450–650 L，测量口径未定义",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "行李厢容积尚未确定；车身类型、座椅状态及测量口径均未提供，不能从概念文本推定容积。"
-          }
-        ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-      }
-    },
-    "drive": {
-      "status": "assumption",
-      "summary": "建议采用紧凑型一体化电驱架构，将电机、逆变器、单级减速器、差速机构及驱动轴接口集成于电驱桥内，并通过细腻扭矩控制改善城市低速起步平顺性与响应性。低风阻城市通勤定位适合优先优化循环效率、低速NVH和可维护性，同时保留必要的悬置与半轴接口适配空间。采用较高转速电机配合中等减速比可缩小电驱体积并提升效率，但会增加齿轮啮合、转子及控制系统对NVH和耐久设计的敏感性；相关参数仍需按概念范围和后续能量能力确认。",
-      "directives": [],
-      "evidence_refs": [],
-      "rag_context": [],
-      "assessment": {
-        "project_id": "demo-project",
-        "concept_id": "demo-concept",
-        "concept_version": "brief-v1",
-        "context_manifest_hash": "sha256:demo",
-        "status": "assumption",
-        "summary": "建议采用紧凑型一体化电驱架构，将电机、逆变器、单级减速器、差速机构及驱动轴接口集成于电驱桥内，并通过细腻扭矩控制改善城市低速起步平顺性与响应性。低风阻城市通勤定位适合优先优化循环效率、低速NVH和可维护性，同时保留必要的悬置与半轴接口适配空间。采用较高转速电机配合中等减速比可缩小电驱体积并提升效率，但会增加齿轮啮合、转子及控制系统对NVH和耐久设计的敏感性；相关参数仍需按概念范围和后续能量能力确认。",
-        "evidence_refs": [],
-        "layer_id": "drive",
-        "property_impacts": [
-          {
-            "description": "城市通勤电驱应以高频低速工况下的循环效率为主要优化方向，并通过电机、逆变器和减速器集成降低传动损失。",
-            "evidence_class": "ASSUMED",
-            "source_ids": [],
-            "engineering_implications": "需要统一电驱效率口径并覆盖低速起步、频繁加减速和持续巡航工况；峰值效率不能替代循环平均效率判断。",
-            "confidence": "MEDIUM",
-            "property_id": "efficiency_range"
-          }
-        ],
-        "claims": [
-          {
-            "subject": "drive.architecture",
-            "value": "一体化电驱桥，包含电机、逆变器、减速器、差速机构和驱动轴接口",
-            "unit": null,
-            "baseline": "概念文本未冻结具体电驱拓扑",
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "建议采用一体化电驱桥架构以满足城市通勤对紧凑性、响应性、可维护性和NVH的综合要求。"
-          },
-          {
-            "subject": "drive.peak_power",
-            "value": "100–350",
-            "unit": "kW",
-            "baseline": "动力领域参数带为概念假设范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "峰值功率处于100–350 kW的假设概念范围内，尚不能视为冻结目标。"
-          },
-          {
-            "subject": "drive.continuous_power_ratio",
-            "value": "40–60",
-            "unit": "% of peak power",
-            "baseline": "动力领域参数带为概念假设范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "持续功率假设为峰值功率的40–60%，其适用性仍需结合城市通勤热负荷确认。"
-          },
-          {
-            "subject": "drive.peak_torque",
-            "value": "200–500",
-            "unit": "N·m",
-            "baseline": "动力领域参数带为概念假设范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "峰值电机扭矩处于200–500 N·m的假设概念范围内，低速轮端输出仍需受附着条件约束。"
-          },
-          {
-            "subject": "drive.maximum_speed",
-            "value": "16000–20000",
-            "unit": "rpm",
-            "baseline": "动力领域参数带为概念假设范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "电机最高转速处于16000–20000 rpm的假设概念范围内。"
-          },
-          {
-            "subject": "drive.base_speed",
-            "value": "4000–6000",
-            "unit": "rpm",
-            "baseline": "动力领域参数带为概念假设范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "电机基速处于4000–6000 rpm的假设概念范围内。"
-          },
-          {
-            "subject": "drive.reduction_ratio",
-            "value": "8–12:1",
-            "unit": null,
-            "baseline": "动力领域参数带为概念假设范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "减速器速比处于8–12:1的假设概念范围内，具体取值需在性能、效率和NVH之间确定。"
-          },
-          {
-            "subject": "drive.efficiency",
-            "value": "峰值95–97；循环平均88–93",
-            "unit": "%",
-            "baseline": "动力领域参数带为概念假设范围",
-            "evidence_class": "ASSUMED",
-            "confidence": "MEDIUM",
-            "statement": "峰值效率假设为95–97%，循环平均效率假设为88–93%，两者均不是已验证结果。"
-          },
-          {
-            "subject": "drive.energy_input_requirements",
-            "value": "峰值放电功率、电压平台、持续功率与C-rate未知",
-            "unit": null,
-            "baseline": "概念文本未提供动力能源参数",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "电驱功率闭合所需的峰值放电功率、电压平台、持续功率和C-rate尚未确定。"
-          },
-          {
-            "subject": "drive.mechanical_interface_requirements",
-            "value": "半轴、差速器、轮胎附着和悬置条件未知",
-            "unit": null,
-            "baseline": "概念文本未提供驱动端接口参数",
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "驱动轴、差速器、轮胎附着及悬置接口的具体约束尚未确定，不能据此宣称加速或结构符合性。"
-          }
-        ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-      }
-    },
-    "thermal": {
-      "status": "assumption",
-      "summary": "建议采用电池、电驱与乘员舱可切换的集成液冷回路，配置热泵、PTC、散热器、阀组、泵和必要的预热支路，以支持快充热约束和冬季运行稳定性。受影响组件包括电池包冷却板、电机与逆变器冷却支路、座舱换热器、热泵/压缩机、PTC、冷却液泵阀及热管理控制器。该方案以系统复杂度、质量和成本增加为代价，换取低温预热、余热利用、充电热管理和温度均匀性能力；其成立前提是允许增加回路与控制组件，并通过热扩散抑制设计及验证确认热安全边界。当前数值范围均为概念阶段假定，尚不足以形成最终容量或性能结论。",
-      "directives": [],
-      "evidence_refs": [],
-      "rag_context": [],
-      "assessment": {
-        "project_id": "demo-project",
-        "concept_id": "demo-concept",
-        "concept_version": "brief-v1",
-        "context_manifest_hash": "sha256:demo",
-        "status": "assumption",
-        "summary": "建议采用电池、电驱与乘员舱可切换的集成液冷回路，配置热泵、PTC、散热器、阀组、泵和必要的预热支路，以支持快充热约束和冬季运行稳定性。受影响组件包括电池包冷却板、电机与逆变器冷却支路、座舱换热器、热泵/压缩机、PTC、冷却液泵阀及热管理控制器。该方案以系统复杂度、质量和成本增加为代价，换取低温预热、余热利用、充电热管理和温度均匀性能力；其成立前提是允许增加回路与控制组件，并通过热扩散抑制设计及验证确认热安全边界。当前数值范围均为概念阶段假定，尚不足以形成最终容量或性能结论。",
-        "layer_id": "thermal",
-        "property_impacts": [
-          {
-            "description": "集成热泵、PTC与电池/电驱余热回收可改善低温运行的热能利用，但实际续航收益取决于环境、车速、座舱负荷、预热时长和控制策略。",
-            "evidence_class": "ASSUMED",
-            "source_ids": [],
-            "engineering_implications": "需要在低温启动、快充、座舱采暖和驱动余热工况下确定热源优先级及控制边界；当前不应将续航改善视为已验证结果。",
-            "confidence": "LOW",
-            "property_id": "efficiency_range"
-          }
-        ],
-        "claims": [
-          {
-            "subject": "thermal.battery_operating_window",
-            "value": "15–35",
-            "unit": "°C",
-            "baseline": null,
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "电池单体工作温度窗口暂按概念参数范围15–35 °C假定，适用于电池正常运行工况，尚未由项目证据验证。"
-          },
-          {
-            "subject": "thermal.battery_pack_temperature_uniformity",
-            "value": "≤5",
-            "unit": "K",
-            "baseline": null,
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "电池包内温差暂按不大于5 K假定，适用于电池热管理设计目标，尚未由项目证据验证。"
-          },
-          {
-            "subject": "thermal.cabin_cooling_capacity",
-            "value": "5–8",
-            "unit": "kW",
-            "baseline": null,
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "座舱制冷能力暂按5–8 kW假定，适用于座舱制冷热负荷工况，具体环境条件和热负荷来源尚未确定。"
-          },
-          {
-            "subject": "thermal.ptc_heating_capacity",
-            "value": "4–6",
-            "unit": "kW",
-            "baseline": null,
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "PTC制热能力暂按4–6 kW假定，适用于低温座舱采暖及除霜需求工况，尚未由项目证据验证。"
-          },
-          {
-            "subject": "thermal.heat_pump_cop",
-            "value": "2–3",
-            "unit": null,
-            "baseline": null,
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "热泵COP暂按2–3假定，适用于低温采暖工况，未指定环境温度、供水温度或系统状态。"
-          },
-          {
-            "subject": "thermal.radiator_capacity",
-            "value": "10–30",
-            "unit": "kW",
-            "baseline": null,
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "散热器能力暂按10–30 kW假定，适用于需要向环境排热的运行工况，尚未确定边界温度和风量条件。"
-          },
-          {
-            "subject": "thermal.coolant_flow",
-            "value": "10–30",
-            "unit": "L/min",
-            "baseline": null,
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "冷却液流量暂按10–30 L/min假定，适用于热管理回路运行工况，尚未确定各支路阻力和控制点。"
-          },
-          {
-            "subject": "thermal.inverter_junction_temperature_limit",
-            "value": "150–175",
-            "unit": "°C",
-            "baseline": null,
-            "evidence_class": "ASSUMED",
-            "confidence": "LOW",
-            "statement": "逆变器结温上限暂按150–175 °C范围假定，适用于驱动高热负荷工况，具体器件限制尚未由项目证据确认。"
-          },
-          {
-            "subject": "thermal.low_temperature_strategy",
-            "value": "UNKNOWN",
-            "unit": null,
-            "baseline": null,
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "低温运行应采用电池预热、热泵与PTC协同并利用可用余热的策略，但预热功率、时间、低温衰减及续航影响尚未确定。"
-          },
-          {
-            "subject": "thermal.fast_charge_heat_constraint",
-            "value": "UNKNOWN",
-            "unit": null,
-            "baseline": null,
-            "evidence_class": "UNKNOWN",
-            "confidence": "LOW",
-            "statement": "快充工况需要受控的电池热负荷、温度窗口和冷却能力，但快充电流、环境条件及允许热负荷尚未确定。"
-          }
-        ],
-        "overall_assessment": "FEASIBLE_WITH_CONDITIONS"
-      }
+        "overall_assessment": "FEASIBLE_WITH_CONDITIONS",
+        "domain": "chassis"
+      },
+      "missing_key_metrics": [
+        "chassis.wheelbase_mm",
+        "chassis.tire_outer_y_mm",
+        "chassis.steering_redundancy_defined",
+        "chassis.braking_redundancy_defined"
+      ],
+      "filtered_extra_claims": []
     }
   }
 }

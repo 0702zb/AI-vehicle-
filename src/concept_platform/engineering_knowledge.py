@@ -11,6 +11,9 @@ class EvidenceClass(StrEnum):
     VERIFIED = "VERIFIED"
     INFERRED = "INFERRED"
     ASSUMED = "ASSUMED"
+    #: Injected by the platform from the KPI standard when a domain agent still
+    #: has no concrete value after contract repair; kept traceable, never silent.
+    PLATFORM_DEFAULT = "PLATFORM_DEFAULT"
     UNKNOWN = "UNKNOWN"
 
 

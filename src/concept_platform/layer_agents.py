@@ -40,16 +40,21 @@ from concept_platform.agents import (
     ProviderRequest,
     ProviderResponse,
 )
-from concept_platform.assessment_schemas import LayerAssessment
+from concept_platform.assessment_schemas import LayerAssessment, LayerClaim
 from concept_platform.config import Environment
 from concept_platform.domain_knowledge import render_domain_detail
-from concept_platform.engineering_knowledge import DOMAIN_PACKS
+from concept_platform.engineering_knowledge import DOMAIN_PACKS, ConfidenceLevel, EvidenceClass
+from concept_platform.key_metrics import (
+    KeyMetric,
+    coerce_scalar,
+    metrics_by_domain,
+    render_contract_line,
+)
 from concept_platform.prompts import (
     LAYER_SHARED_SYSTEM_PROMPT,
     SCOPE_ENVELOPE_RULE,
     render_domain_pack,
 )
-from concept_platform.rule_checks import core_rule_inputs_by_domain
 from concept_platform.state import NodeStatus, RunState
 
 LAYER_AGENT_VERSION = "layer-v1"
@@ -62,8 +67,11 @@ ROUTER_AGENT_ID = "layer_router"
 SHARED_RULES = (
     "所有领域工具只生成本领域架构报告：描述设计、组件与本领域的工程取舍；"
     "只基于已冻结的概念文本、RAG 检索到的证据以及本轮注入的 upstream_handoffs；"
-    "不得编造数值目标，概念或证据中确有价值时必须引用来源并说明适用条件；"
+    "不得编造来源、测试结果或法规结论，概念或证据中确有数值时必须引用来源并说明适用条件；"
     "rag_context 为空时 evidence_refs 必须为空数组；"
+    "数值类声明只允许整车关键指标契约中的主体，不得输出契约之外的任何数值指标；"
+    "契约内每个指标都必须给出具体单点估计值（依据知识包经验带与整车定位，标 ASSUMED），"
+    "不得用 UNKNOWN、待定、null 或空值回避取值；"
     "输出必须是一个简洁 JSON：summary 写唯一的架构报告，property_impacts 至少一条；"
     "允许消费 upstream_handoffs 中显式交接的上游数值，但必须在 claims 中以 "
     "upstream:<上游原 subject> 的形式引用（例：upstream:body.wheelbase_mm）；"
@@ -77,6 +85,8 @@ REVISION_RULE = (
     "定向再生时 task_input.conflict_feedback 非空：逐条回应列出的冲突，"
     "修改相关 claim 的 value 或说明不能修改的理由；subject 必须保持不变，"
     "并参考 task_input.previous_claims 重新输出完整 JSON，不得只输出差异。"
+    "task_input.missing_claims 非空表示上一版缺失或只给了占位值：本版必须为这些主体"
+    "给出具体单点估计（标 ASSUMED），不得再次输出 UNKNOWN、待定或 null。"
 )
 
 # Higher value means a worse outcome. Used only to reduce tool results to one node status.
@@ -199,55 +209,32 @@ MAX_HANDOFF_CLAIMS = 24
 
 UPSTREAM_REF_PREFIX = "upstream:"
 
-_INPUT_KIND_HINTS = (
-    ("_defined", "布尔 true/false"),
-    ("_checked", "布尔 true/false"),
-    ("automation_level", "文本等级（如 L2/L3）"),
-    ("_gbps", "Gbps 数值"),
-    ("_kwh", "kWh 数值"),
-    ("_pct", "% 数值"),
-    ("_mm", "mm 数值"),
-    ("_kg", "kg 数值"),
-    ("_kw", "kW 数值"),
-    ("_nm", "Nm 数值"),
-    ("_v", "V 数值"),
-    ("efficiency", "0-1 数值"),
-)
 
-
-def _input_kind(name: str) -> str:
-    for suffix, kind in _INPUT_KIND_HINTS:
-        if name.endswith(suffix):
-            return kind
-    return "数值"
-
-
-def render_rule_input_contract(
-    domain: str, required: Mapping[str, tuple[str, ...]] | None = None
+def render_key_metric_contract(
+    domain: str, table: Mapping[str, tuple[KeyMetric, ...]] | None = None
 ) -> str:
-    """State the exact subjects the core conflict rules expect from one domain."""
+    """State the exact whole-vehicle key metrics one domain must declare."""
 
-    table = required if required is not None else core_rule_inputs_by_domain()
-    names = table.get(domain, ())
-    if not names:
+    metrics = (table if table is not None else metrics_by_domain()).get(domain, ())
+    if not metrics:
         return ""
-    lines = "\n".join(f"- {name}（{_input_kind(name)}）" for name in names)
+    lines = "\n".join(render_contract_line(metric) for metric in metrics)
     return (
-        "规则校核输入契约（conflict_rules.yaml 核心规则）：\n"
-        "以下主体由确定性冲突规则直接校核，适用于本域时必须作为 claim 声明：\n"
+        f"整车关键指标契约（概念阶段只声明以下 {len(metrics)} 项）：\n"
         + lines
-        + "\nclaims.subject 必须逐字使用以上主体名（可带或不带域名前缀），"
-        "不得改写成 *_range、*_band、*_architecture 等自拟名称，规则引擎按主体名精确匹配。"
-        "取值必须是单个数值或布尔值，不得使用区间（如 2650-3050）、null、"
-        "带单位的字符串或纯文字；暂定值可标 evidence_class=ASSUMED，但仍须给出单个取值。"
-        "不要代替 premise.* 或其它领域填写数值。"
+        + "\nclaims.subject 必须逐字使用以上主体名（不得带自拟前缀或改写），"
+        "每个主体给出一个单一取值（数值/布尔/等级），不得使用区间（如 2650-3050）、null、"
+        "带单位的字符串或纯文字（等级类除外）；暂定值标 evidence_class=ASSUMED，但仍须给出单个取值；"
+        "禁止把 value 写成 UNKNOWN/未知/待定/空值——平台会把这类占位符视为未声明并触发一次契约修复；"
+        "概念阶段请综合知识包经验带与整车定位给出最可信的单点估计（标 ASSUMED），而不是回避取值；"
+        "不得输出契约之外的数值声明（平台会丢弃）；不要代替 premise.* 或其它领域填写数值。"
     )
 
 
-def missing_rule_inputs(
+def missing_key_metrics(
     domain: str, subjects: Sequence[str], required: Sequence[str]
 ) -> tuple[str, ...]:
-    """Required rule subjects a domain report failed to declare verbatim."""
+    """Required key-metric subjects a domain report failed to declare verbatim."""
 
     declared = {
         subject if "." in subject else f"{domain}.{subject}"
@@ -255,6 +242,143 @@ def missing_rule_inputs(
         if subject.strip()
     }
     return tuple(name for name in required if name not in declared)
+
+
+def undetermined_key_metrics(
+    domain: str, claims: Sequence[Any], required: Sequence[str]
+) -> tuple[str, ...]:
+    """Required subjects without a concrete value (absent or UNKNOWN/待定/空值).
+
+    The contract asks every domain to commit to one best-estimate number; a
+    placeholder value is as unusable for numeric rule checks as no claim at all,
+    so both trigger the contract-repair call.
+    """
+
+    declared: dict[str, Any] = {}
+    for claim in claims:
+        subject = str(getattr(claim, "subject", "")).strip()
+        if not subject or subject.startswith(UPSTREAM_REF_PREFIX):
+            continue
+        canonical = subject if "." in subject else f"{domain}.{subject}"
+        if canonical in required:
+            declared.setdefault(canonical, claim)
+    return tuple(
+        name
+        for name in required
+        if name not in declared
+        or coerce_scalar(getattr(declared[name], "value", None)) is None
+    )
+
+
+#: Contract repairs per domain after the first answer (bounded for time budget).
+MAX_CONTRACT_REPAIRS = 2
+
+
+def apply_key_metric_fallbacks(
+    domain: str,
+    proposal: LayerAssessment,
+    required: Sequence[str],
+    *,
+    table: Mapping[str, tuple[KeyMetric, ...]] | None = None,
+) -> tuple[LayerAssessment, tuple[str, ...]]:
+    """Inject platform fallback estimates for subjects still lacking a value.
+
+    The KPI standard guarantees every subject a fallback, so the 14 conflict
+    rules always receive numeric inputs; injected claims stay traceable through
+    ``evidence_class=PLATFORM_DEFAULT`` and are listed in the node trace.
+    """
+
+    gaps = undetermined_key_metrics(domain, proposal.claims, required)
+    if not gaps:
+        return proposal, ()
+    gap_set = set(gaps)
+    metrics = {
+        metric.subject: metric
+        for metric in (table if table is not None else metrics_by_domain()).get(domain, ())
+    }
+
+    def fallback_claim(subject: str) -> LayerClaim | None:
+        metric = metrics.get(subject)
+        if metric is None or metric.fallback is None:
+            return None
+        return LayerClaim(
+            subject=subject,
+            value=metric.fallback,
+            unit=None if metric.unit in ("", "-") else metric.unit,
+            baseline="平台经验默认值",
+            evidence_class=EvidenceClass.PLATFORM_DEFAULT,
+            confidence=ConfidenceLevel.LOW,
+            statement=(
+                f"领域 Agent 修复后仍未给出具体值，平台按 KPI 标准经验中值 "
+                f"{metric.fallback} 参与数值校核；需领域/DRE 确认。"
+            ),
+        )
+
+    kept: list[LayerClaim] = []
+    injected: list[str] = []
+    covered: set[str] = set()
+    for claim in proposal.claims:
+        subject = claim.subject.strip()
+        if subject.startswith(UPSTREAM_REF_PREFIX):
+            kept.append(claim)
+            continue
+        canonical = subject if "." in subject else f"{domain}.{subject}"
+        if canonical in gap_set:
+            replacement = fallback_claim(canonical)
+            if replacement is not None:
+                kept.append(replacement)
+                injected.append(canonical)
+                covered.add(canonical)
+            else:
+                kept.append(claim)
+            continue
+        kept.append(claim)
+    for subject in gaps:
+        if subject in covered:
+            continue
+        replacement = fallback_claim(subject)
+        if replacement is not None:
+            kept.append(replacement)
+            injected.append(subject)
+    if not injected:
+        return proposal, ()
+    return (
+        proposal.model_copy(update={"claims": tuple(kept)}),
+        tuple(dict.fromkeys(injected)),
+    )
+
+
+def filter_key_metric_claims(
+    proposal: LayerAssessment,
+    *,
+    domain: str,
+    required: Sequence[str],
+) -> tuple[LayerAssessment, tuple[str, ...]]:
+    """Keep only contracted key metrics plus upstream citations.
+
+    The standard allows one claim table per domain; extra numeric declarations
+    are dropped (and reported in the trace) instead of silently outnumbering the
+    metrics the conflict rules can actually check.
+    """
+
+    required_set = set(required)
+    kept: list[Any] = []
+    dropped: list[str] = []
+    for claim in proposal.claims:
+        subject = claim.subject.strip()
+        if subject.startswith(UPSTREAM_REF_PREFIX):
+            kept.append(claim)
+            continue
+        canonical = subject if "." in subject else f"{domain}.{subject}"
+        if canonical in required_set:
+            kept.append(
+                claim if canonical == subject else claim.model_copy(update={"subject": canonical})
+            )
+        else:
+            dropped.append(subject)
+    if not dropped and len(kept) == len(proposal.claims):
+        return proposal, ()
+    return proposal.model_copy(update={"claims": tuple(kept)}), tuple(dropped)
 
 
 def plan_tool_waves(tool_names: Sequence[str]) -> tuple[tuple[str, ...], ...]:
@@ -783,9 +907,9 @@ def create_layer_agent_node(
             timeout_seconds=timeout_seconds,
         )
     )
-    rule_contracts = core_rule_inputs_by_domain()
+    rule_contracts = metrics_by_domain()
     for name, tool in TOOL_DEFINITIONS.items():
-        contract = render_rule_input_contract(name, rule_contracts)
+        contract = render_key_metric_contract(name, rule_contracts)
         agents.register(
             _definition(
                 agent_id=tool.agent_id,
@@ -868,7 +992,9 @@ def create_layer_agent_node(
             }
             for hit in hits
         ]
-        required = tuple(rule_contracts.get(call.tool_name, ()))
+        required = tuple(
+            metric.subject for metric in rule_contracts.get(call.tool_name, ())
+        )
         task_context = build_task_context(
             state, allowed_evidence={hit.evidence_id: hit.version for hit in hits}
         )
@@ -919,13 +1045,17 @@ def create_layer_agent_node(
             )
 
         missing: tuple[str, ...] = ()
+        repair_attempts = 0
         if isinstance(result.proposal, ToolAgentProposal):
-            missing = missing_rule_inputs(
-                call.tool_name,
-                [claim.subject for claim in result.proposal.claims],
-                required,
+            missing = undetermined_key_metrics(
+                call.tool_name, result.proposal.claims, required
             )
-            if missing and claim_contract_repair:
+            while (
+                missing
+                and claim_contract_repair
+                and repair_attempts < MAX_CONTRACT_REPAIRS
+            ):
+                repair_attempts += 1
                 repair_input = {
                     **task_input,
                     "previous_claims": [
@@ -941,38 +1071,57 @@ def create_layer_agent_node(
                         task_input=repair_input,
                         context=task_context,
                     )
-                    if isinstance(repaired.proposal, ToolAgentProposal):
-                        validate_handoff_refs(
-                            repaired.proposal, domain=call.tool_name, allowed=handed_over
-                        )
-                        remaining = missing_rule_inputs(
-                            call.tool_name,
-                            [claim.subject for claim in repaired.proposal.claims],
-                            required,
-                        )
-                        if len(remaining) < len(missing):
-                            result = repaired
-                            missing = remaining
+                    if not isinstance(repaired.proposal, ToolAgentProposal):
+                        break
+                    validate_handoff_refs(
+                        repaired.proposal, domain=call.tool_name, allowed=handed_over
+                    )
                 except AgentBackendValidationError:
-                    pass
+                    break
+                remaining = undetermined_key_metrics(
+                    call.tool_name, repaired.proposal.claims, required
+                )
+                if len(remaining) >= len(missing):
+                    break
+                result = repaired
+                missing = remaining
+
+        proposal: LayerAssessment | None = (
+            result.proposal if isinstance(result.proposal, ToolAgentProposal) else None
+        )
+        filtered_claims: tuple[str, ...] = ()
+        fallback_claims: tuple[str, ...] = ()
+        if proposal is not None:
+            proposal, filtered_claims = filter_key_metric_claims(
+                proposal, domain=call.tool_name, required=required
+            )
+            proposal, fallback_claims = apply_key_metric_fallbacks(
+                call.tool_name, proposal, required, table=rule_contracts
+            )
+            missing = undetermined_key_metrics(
+                call.tool_name, proposal.claims, required
+            )
 
         trace: dict[str, Any] | None = None
         handoff: dict[str, Any] | None = None
-        if isinstance(result.proposal, ToolAgentProposal):
-            assessment = result.proposal.model_dump(mode="json", exclude_unset=True)
-            handoff = build_handoff(call.tool_name, result.proposal)
+        if proposal is not None:
+            assessment = proposal.model_dump(mode="json", exclude_unset=True)
+            handoff = build_handoff(call.tool_name, proposal)
             trace = {
                 "status": result.status.value,
-                "summary": result.proposal.summary,
+                "summary": proposal.summary,
                 "directives": [],
-                "evidence_refs": [ref.evidence_id for ref in result.proposal.evidence_refs],
+                "evidence_refs": [ref.evidence_id for ref in proposal.evidence_refs],
                 "rag_context": rag_context,
                 "upstream_handoffs": [
                     {"from_domain": item["from_domain"], "status": item["status"]}
                     for item in upstream_handoffs
                 ],
                 "assessment": assessment,
-                "missing_rule_inputs": list(missing),
+                "missing_key_metrics": list(missing),
+                "contract_repair_attempts": repair_attempts,
+                "platform_default_claims": list(fallback_claims),
+                "filtered_extra_claims": list(filtered_claims),
             }
         else:
             handoff = build_status_handoff(call.tool_name, result.status)

@@ -100,7 +100,12 @@
 - 非所有者声明与所有者不一致 → `C1`，默认改非所有者。
 - 所有者未声明而他人依赖 → `C6`（接口缺失），不是 C1。
 - 两个所有者都对同一物理量有"实现权"（如离地间隙：body 外廓 vs energy 电池底部 vs chassis
-  副车架），拆成**分解式规则**（见 RULE-PKG-101/102），由规则检查不等式而不是等式。
+  副车架），拆成**分解式规则**（见 RULE-PKG-102），由规则检查不等式而不是等式。
+
+> **关键指标标准（v2.0 起）**：子 Agent 可声明的数值指标以
+> [vehicle-kpis.yaml](vehicle-kpis.yaml) 为唯一标准（24 项，6 个域）；`claims` 之外的数值声明
+> 由平台直接丢弃。`conflict_rules.yaml` 只校核同一套指标，引擎在加载时强制校验：任何规则输入
+> 不属于 KPI 主体（`cls.*` 车型级别参数除外）都会直接报错。声明即被校核，两者不再漂移。
 
 ---
 
@@ -130,13 +135,15 @@ LayerAssessment[] ──claim_extractor──> ClaimLedger[] ──rule_engine�
   severity: BLOCKER
   domains: [body, powertrain]
   subject: battery_pack_ground_clearance
-  relation: "powertrain.energy_pack_bottom_clearance_mm_gvw >= premise.min_ground_clearance_mm_gvw"
-  tolerance: {abs_mm: 0}
+  title: 电池包满载离地间隙
+  check:
+    expr: "powertrain.energy_pack_bottom_clearance_mm_gvw >= body.min_ground_clearance_mm_gvw"
+    inputs: [powertrain.energy_pack_bottom_clearance_mm_gvw, body.min_ground_clearance_mm_gvw]
   standard_ref: "整车通过性前提；口径必须为满载(GVW)"
-  on_missing: C6_INTERFACE_GAP      # 任一声明缺失时的降级类别
+  unknown_hint: 需包体底部离地（GVW 口径）与整车满载最小离地间隙
   reason_template: >-
     电池包底部离地 {powertrain.energy_pack_bottom_clearance_mm_gvw} mm，低于满载最小离地间隙要求
-    {premise.min_ground_clearance_mm_gvw} mm（差 {delta_mm} mm）
+    {body.min_ground_clearance_mm_gvw} mm（差 {delta_mm} mm）
   resolution_options:
     - "powertrain: 减薄电池包（CTP/CTC、电芯高度）或抬高车身"
     - "chassis: 评估悬架高度与通过性影响"
@@ -145,6 +152,24 @@ LayerAssessment[] ──claim_extractor──> ClaimLedger[] ──rule_engine�
     powertrain: "在离地间隙 >= 前提值、地板目标不变的前提下重述包体 Z 向厚度（CTP/CTC/电芯高度）"
     body: "确认满载/空载离地间隙与外廓前提，给出可支撑的电池舱底面高度"
 ```
+
+规则输入的公共约定（v2.0）：
+
+- 所有 `check.inputs` 必须是 `vehicle-kpis.yaml` 中的 KPI 主体或 `cls.*` 车型级别参数；
+  不含 `premise.*`、`mass.*`、`tool.*` 等无人声明的路径（v1 的 66 条 UNKNOWN 即由此而来）。
+- 占位符（`{tol_mm}`、`{min_h}`、`{max_c_rate}`、`{head_margin}`）取规则节点内同名参数。
+- 车型级别经验带来自 `vehicle_class_defaults`（sedan/suv/mpv），引擎按 `coverage.vehicle_class`
+  展开为 `cls.<band>_min` / `cls.<band>_max`。
+- 声明值归一化（v2.1）：数值字符串（`"2900"`、`"400 V"`）按数字参与比较；`UNKNOWN`、`未知`、
+  `待定`、`null`、空值等占位符视为未声明 → 该规则判 UNKNOWN 并列出中文缺失项，绝不按字符串
+  比较得出 PASS。布尔字符串（`"true"`/`"是"`）转为布尔；等级文本（L2/L3）仅在声明
+  `text_inputs` 的规则（如 RULE-INT-311 的 `adas.automation_level`）中按文本比较。
+- 领域 Agent 契约禁止占位值：契约内指标必须给出具体单点估计（标 ASSUMED），缺失或占位会触发
+  契约修复（最多两次，无进展即停）。
+- 零未判定兜底（v2.2）：修复后仍缺值的 KPI，由平台从 `vehicle-kpis.yaml` 的 `fallback` 注入
+  `PLATFORM_DEFAULT` 声明参与数值校核（冲突服务层同样兜底补齐），保证正常流程 14 条规则全部
+  可判定；报告 `platform_default_inputs`、层轨迹 `platform_default_claims` 与前端"平台兜底"
+  标注明确来源。兜底值是校核用假设，不是注册工程指标，需领域/DRE 确认。
 
 ### 5.3 评估顺序（重要）
 
@@ -250,7 +275,7 @@ LayerAssessment[] ──claim_extractor──> ClaimLedger[] ──rule_engine�
 ### 7.1 流程
 
 ```
-fanout(8 domains) -> collect -> normalize -> detect
+fanout(6 tools: 5 domains + ee) -> collect -> normalize -> detect
    ├─ 无 BLOCKER/MAJOR/（C8 已记录） -> PASS -> property agents
    └─ 有 -> 按 (rule, subject) 聚类 -> 仲裁方向 -> 生成再生指令（仅相关域）
              -> round += 1；受影响域重跑（未受影响域冻结）
@@ -300,33 +325,24 @@ rule_id: RULE-PKG-102
 
 ---
 
-## 8. 规则清单总索引
+## 8. 规则清单总索引（v2.0，共 14 条）
 
-完整可执行定义见 [conflict_rules.yaml](conflict_rules.yaml)。按域对索引：
+完整可执行定义见 [conflict_rules.yaml](conflict_rules.yaml)；可声明指标见
+[vehicle-kpis.yaml](vehicle-kpis.yaml)。两表主体名一一对应，引擎加载时强制校验。
 
-| 域对 | 规则 ID |
+| 分类 | 规则 ID / 含义 |
 |---|---|
-| body ↔ powertrain | RULE-PKG-101、RULE-PKG-102、RULE-PKG-103、RULE-PKG-104、RULE-SAF-101、RULE-PKG-121、RULE-AERO-121、RULE-INT-121、RULE-PKG-151 |
-| body ↔ cabin | RULE-PKG-141、RULE-PKG-142、RULE-PKG-241 |
-| body ↔ chassis | RULE-PKG-111、RULE-PKG-112、RULE-PKG-113、RULE-PKG-114、RULE-REG-111 |
-| body ↔ adas | RULE-PKG-131 |
-| body ↔ ee | RULE-INT-151 |
-| cabin ↔ powertrain | RULE-PKG-201、RULE-PKG-202、RULE-INT-211、RULE-INT-212 |
-| cabin ↔ chassis | RULE-PKG-211 |
-| cabin ↔ adas | RULE-PKG-231 |
-| cabin ↔ ee | RULE-INT-221 |
-| powertrain ↔ chassis | RULE-FACT-301、RULE-PWR-311、RULE-PWR-312、RULE-PKG-311、RULE-THM-311 |
-| powertrain ↔ adas | RULE-INT-421、RULE-THM-711 |
-| powertrain ↔ ee | RULE-PWR-402、RULE-INT-411、RULE-INT-511、RULE-PWR-511、RULE-THM-601 |
-| powertrain（域内自洽） | RULE-PWR-401、RULE-THM-401、RULE-FACT-401、RULE-THM-501、RULE-THM-502、RULE-REG-501 |
-| chassis ↔ adas | RULE-INT-321、RULE-REG-321 |
-| ee ↔ adas | RULE-PWR-701、RULE-INT-701、RULE-REG-701 |
-| 三域：body ↔ chassis ↔ powertrain | RULE-PKG-301 |
-| 三域：body ↔ powertrain ↔ adas | RULE-REG-131 |
-| 三域：cabin ↔ powertrain ↔ ee | RULE-THM-602 |
-| 三域：chassis ↔ ee ↔ adas | RULE-INT-311 |
-| 属性 `mass` 关联 | RULE-FACT-101、RULE-PWR-301 |
-| 车辆级（属性） | RULE-VEH-801 … RULE-VEH-812 |
+| 尺寸一致性 | RULE-PKG-114 轴距一致性（body↔chassis，±5 mm） |
+| 包络覆盖 | RULE-PKG-113 轮胎外缘 ≤ 车宽半值（chassis↔body） |
+| 离地间隙 | RULE-PKG-102 电池包满载离地 ≥ 整车满载离地（powertrain↔body） |
+| 空间经验带 | RULE-PKG-201 H30 车型经验带；RULE-PKG-241 H61 ≥950 mm；RULE-PKG-242 H30+H61+顶棚余量 ≤ 车高；RULE-CAB-101 行李厢容积经验带 |
+| 气动/能耗 | RULE-AERO-101 Cd 车型经验带；RULE-PWR-404 CLTC 能耗车型经验带 |
+| 电平台 | RULE-PWR-402 高压平台一致性（powertrain↔ee，±5 V）；RULE-PWR-403 峰值功率/可用电量 ≤8C |
+| 安全冗余 | RULE-INT-311 L3 ⇒ 转向/制动/供电冗余（chassis↔ee↔adas） |
+| 智能化预算 | RULE-PWR-701 EE 算力 ≥ ADAS 需求；RULE-INT-701 骨干网 70% ≥ 传感器原始带宽（ee↔adas） |
+
+覆盖关系（由测试保证）：每个 KPI 至少被一条规则校核，每条规则的输入都属于 KPI 集；
+新增指标必须先改 `vehicle-kpis.yaml`，再补规则，否则引擎拒绝加载。
 
 ---
 
@@ -338,7 +354,7 @@ rule_id: RULE-PKG-102
   - `missing_information` 必须包含导致 `INSUFFICIENT_INFORMATION` 的缺失声明。
 - 质量汇总只加各域**提交的增量**，禁止 Agent 自行加减或换算整备质量。
 - 续航/能耗只引用确定性工具结果；Agent 只能检查因子（CdA、质量、滚阻、辅耗、效率）的
-  口径一致性（RULE-VEH-802）。
+  口径一致性（Cd 与能耗的经验带由 RULE-AERO-101 / RULE-PWR-404 校核）。
 
 ---
 

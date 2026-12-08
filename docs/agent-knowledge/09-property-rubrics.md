@@ -5,6 +5,12 @@
 > 代码现状：`PROPERTY_RUBRICS` 已注册前 4 个；后 4 个按本文件接入。
 > 属性 Agent 是跨域评估者，不是设计者：不重写 Layer 结论，不自行计算注册指标。
 
+> **v2.0 口径变更**：确定性规则表（`conflict_rules.yaml`）只校核
+> `vehicle-kpis.yaml` 中的 24 项整车关键指标，共 14 条规则（见
+> [00-conflict-protocol](00-conflict-protocol.md) §8）。本文件中的 `RULE-VEH-*`、
+> `RULE-THM-*` 等编号是属性评估的**口径提示与评分依据**，不再作为可执行规则存在；
+> 属性 Agent 消费的 `ConflictReport` 只含 v2.0 的 14 条规则结果。
+
 ## 1 共同输入与边界
 
 **输入**

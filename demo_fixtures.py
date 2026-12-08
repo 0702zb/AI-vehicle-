@@ -192,35 +192,84 @@ class StubRAG:
 
 
 def layer_claim(domain: str, subject: str, value: Any) -> dict[str, Any]:
+    if "_kwh_100km" in subject:
+        unit = "kWh/100km"
+    elif "_kwh" in subject:
+        unit = "kWh"
+    elif "_kw" in subject:
+        unit = "kW"
+    elif "_gbps" in subject:
+        unit = "Gbps"
+    elif "_tops" in subject:
+        unit = "TOPS"
+    elif "_mm" in subject:
+        unit = "mm"
+    elif "_v" in subject:
+        unit = "V"
+    elif subject.endswith("_l"):
+        unit = "L"
+    else:
+        unit = ""
     return {
         "subject": subject,
         "value": value,
-        "unit": "mm" if "mm" in subject else "",
-        "baseline": "GVW",
+        "unit": unit,
+        "baseline": "GVW" if subject.endswith("_gvw") else "concept",
         "evidence_class": "ASSUMED",
         "confidence": "LOW",
         "statement": f"{subject} is an ASSUMED concept-stage value from the {domain} domain.",
     }
 
 
+#: One demo value per vehicle KPI (docs/agent-knowledge/vehicle-kpis.yaml).
+#: ``None`` marks the wheelbase pair, which the caller overrides to stage the
+#: body/chassis conflict and its regeneration.
+KPI_DEMO_VALUES: dict[str, tuple[tuple[str, Any], ...]] = {
+    "body": (
+        ("body.wheelbase_mm", None),
+        ("body.overall_width_mm", 1890),
+        ("body.overall_height_mm", 1620),
+        ("body.cd", 0.30),
+        ("body.min_ground_clearance_mm_gvw", 160),
+    ),
+    "cabin": (
+        ("cabin.h30_mm", 300),
+        ("cabin.h61_mm", 1000),
+        ("cabin.luggage_volume_l", 480),
+    ),
+    "powertrain": (
+        ("powertrain.drive_peak_power_kw", 160),
+        ("powertrain.energy_usable_kwh", 60),
+        ("powertrain.energy_consumption_kwh_100km", 15.5),
+        ("powertrain.energy_pack_bottom_clearance_mm_gvw", 170),
+        ("powertrain.hv_platform_v", 400),
+    ),
+    "chassis": (
+        ("chassis.wheelbase_mm", None),
+        ("chassis.tire_outer_y_mm", 940),
+        ("chassis.steering_redundancy_defined", True),
+        ("chassis.braking_redundancy_defined", True),
+    ),
+    "adas": (
+        ("adas.automation_level", "L2+"),
+        ("adas.required_compute_tops", 120),
+        ("adas.sensor_raw_bandwidth_gbps", 2.5),
+    ),
+    "ee": (
+        ("ee.network_bandwidth_gbps", 10),
+        ("ee.adas_compute_tops", 150),
+        ("ee.hv_platform_v", 400),
+        ("ee.power_redundancy_defined", True),
+    ),
+}
+
+
 def domain_output(domain: str, wheelbase: int | None = None) -> dict[str, Any]:
     claims: list[dict[str, Any]] = []
-    if domain == "body":
-        claims.append(layer_claim(domain, "body.wheelbase_mm", wheelbase or 2900))
-        claims.append(layer_claim(domain, "body.cd", 0.26))
-    elif domain == "chassis":
-        claims.append(layer_claim(domain, "chassis.wheelbase_mm", wheelbase or 2800))
-    elif domain == "powertrain":
-        claims.append(layer_claim(domain, "powertrain.energy_nominal_voltage_v", 400))
-        claims.append(layer_claim(domain, "powertrain.drive_nominal_voltage_v", 400))
-        claims.append(layer_claim(domain, "powertrain.thermal_hv_compressor_voltage_v", 400))
-        claims.append(layer_claim(domain, "powertrain.energy_pack_mass_kg", 500))
-    elif domain == "ee":
-        claims.append(layer_claim(domain, "ee.obc_output_v", 400))
-    elif domain == "cabin":
-        claims.append(layer_claim(domain, "cabin.h30_mm", 300))
-    elif domain == "adas":
-        claims.append(layer_claim(domain, "adas.automation_level", "L2"))
+    for subject, value in KPI_DEMO_VALUES.get(domain, ()):
+        if value is None:
+            value = wheelbase or (2900 if domain == "body" else 2800)
+        claims.append(layer_claim(domain, subject, value))
     return {
         **base_proposal(),
         "layer_id": domain,

@@ -51,6 +51,8 @@
   .banner { border-radius:10px; padding:11px 14px; font-size:13px; margin-bottom:16px; }
   .banner.error { background:rgba(255,107,107,.12); border:1px solid var(--err); color:#ffb3b3; }
   .banner.info { background:rgba(92,200,255,.10); border:1px solid var(--accent); color:var(--accent); }
+  .banner.warn { background:rgba(255,200,87,.10); border:1px solid var(--warn); color:var(--warn); }
+  .banner.ok { background:rgba(56,211,159,.10); border:1px solid var(--ok); color:var(--ok); }
   .section-title { font-size:12px; color:var(--accent); text-transform:uppercase;
     letter-spacing:.8px; margin:18px 0 8px; font-weight:700; }
   .prose { background:var(--panel-2); border:1px solid var(--line); border-radius:10px;
@@ -69,18 +71,108 @@
   .idea-head { display:flex; align-items:center; gap:10px; }
   .idea-head label { cursor:pointer; font-weight:600; color:var(--accent); }
   .idea-body { margin-top:10px; }
+  .domain { border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin:10px 0;
+    background:var(--panel-2); }
+  .domain-head { display:flex; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
+  .domain-head h3 { margin:0; font-size:14px; }
+  .domain .prose { background:var(--panel); }
   details { margin-top:8px; }
   summary { cursor:pointer; color:var(--muted); font-size:13px; }
   pre { white-space:pre-wrap; word-break:break-word; background:#0a1424; border:1px solid var(--line);
     border-radius:9px; padding:12px; font-size:12px; max-height:360px; overflow:auto; margin:8px 0 0; }
-  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 14px; }
-  .tab { padding:6px 13px; font-size:12px; border-radius:8px; border:1px solid var(--line);
-    background:transparent; color:var(--muted); cursor:pointer; }
-  .tab.active { color:var(--accent); border-color:var(--accent); background:rgba(92,200,255,.08); }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
   .kv { background:var(--panel-2); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
   .kv .k { color:var(--muted); font-size:11px; }
   .kv .v { font-size:15px; font-weight:700; margin-top:2px; }
+  /* ---- License 校对 ---- */
+  .lic-hero { display:flex; gap:24px; align-items:center; background:var(--panel-2);
+    border:1px solid var(--line); border-radius:14px; padding:20px 22px; }
+  .lic-donut { width:136px; height:136px; border-radius:50%; flex:none; display:grid; place-items:center; }
+  .lic-donut-inner { width:102px; height:102px; border-radius:50%; background:var(--panel);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
+  .lic-donut-inner b { font-size:26px; line-height:1; }
+  .lic-donut-inner span { font-size:10px; color:var(--muted); }
+  .lic-counts { display:flex; gap:26px; flex-wrap:wrap; }
+  .lic-count b { display:block; font-size:28px; line-height:1.15; }
+  .lic-count span { font-size:11px; color:var(--muted); }
+  .lic-count.ok b { color:var(--ok); }
+  .lic-count.err b { color:var(--err); }
+  .lic-count.warn b { color:var(--warn); }
+  .lic-meta { margin-top:10px; color:var(--muted); font-size:12px; }
+  .lic-checks { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:12px; }
+  .lic-check { border:1px solid var(--line); border-left:3px solid var(--line); border-radius:12px;
+    background:var(--panel-2); padding:12px 14px; }
+  .lic-check.ok { border-left-color:var(--ok); }
+  .lic-check.err { border-left-color:var(--err); }
+  .lic-check.warn { border-left-color:var(--warn); }
+  .lic-check-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .lic-rule { font-family:Consolas,monospace; font-size:11px; letter-spacing:.4px; color:var(--accent); }
+  .lic-std { margin-left:auto; font-size:10px; color:var(--muted); text-align:right; }
+  .lic-title { font-weight:600; font-size:13px; margin-top:6px; }
+  .lic-reason { font-size:12px; color:var(--muted); margin-top:4px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .chip { font-size:11px; padding:2px 8px; border-radius:6px; background:var(--panel);
+    border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .chip b { color:var(--text); font-weight:600; }
+  .lic-advisories { display:grid; gap:8px; }
+  .lic-adv { border:1px solid var(--line); border-radius:10px; padding:10px 14px; background:var(--panel-2); }
+  .lic-adv-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:12px; }
+  .lic-adv-head b { font-size:13px; }
+
+  /* ---- 概念报告 ---- */
+  .rep-hero { position:relative; margin:0 0 20px; border-radius:16px; overflow:hidden;
+    border:1px solid var(--line); background:#0a1424; }
+  .rep-hero img { width:100%; height:auto; aspect-ratio:21/10; object-fit:cover;
+    object-position:center 62%; display:block; }
+  .rep-hero::after { content:""; position:absolute; inset:0; pointer-events:none;
+    background:linear-gradient(180deg, rgba(6,14,26,0) 32%, rgba(6,14,26,.85) 90%); }
+  .rep-hero-overlay { position:absolute; left:26px; right:26px; bottom:20px; z-index:1; }
+  .rep-kicker { font-size:11px; letter-spacing:2px; color:var(--accent); text-transform:uppercase; }
+  .rep-headline { font-size:26px; margin:4px 0 4px; line-height:1.3; }
+  .rep-meta { color:var(--muted); font-size:12px; }
+  .rep-caption { position:absolute; right:14px; top:12px; z-index:1; font-size:10px;
+    color:rgba(232,238,248,.6); background:rgba(6,14,26,.45); padding:2px 8px; border-radius:6px; }
+  .rep-lead { border-left:3px solid var(--accent); background:var(--panel-2);
+    border-radius:0 12px 12px 0; padding:14px 18px; font-size:14.5px; }
+  .rep-section { margin-top:26px; }
+  .rep-section h3 { display:flex; align-items:center; gap:10px; font-size:17px; margin:0 0 12px; }
+  .rep-no { font-family:Consolas,monospace; font-size:11px; color:var(--accent);
+    border:1px solid var(--line); border-radius:6px; padding:2px 7px; font-weight:600; }
+  .rep-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:10px; margin-top:10px; }
+  .rep-kv { background:var(--panel-2); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .rep-kv .k { font-size:11px; color:var(--muted); }
+  .rep-kv .v { font-size:13px; margin-top:3px; }
+  .rep-metrics { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+  .rep-metric { background:var(--panel-2); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .rep-metric .k { font-size:11px; color:var(--muted); }
+  .rep-metric .v { font-size:22px; font-weight:700; margin-top:4px; color:var(--accent); }
+  .rep-metric .v .u { font-size:11px; color:var(--muted); font-weight:500; margin-left:4px; }
+  .rep-metric .e { font-size:10px; color:var(--muted); margin-top:4px; }
+  .rep-metric.derived { border-color:var(--accent); background:rgba(92,200,255,.07); }
+  .rep-gallery { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:18px 0 0; }
+  .rep-gallery figure { margin:0; }
+  .rep-gallery img { width:100%; height:210px; object-fit:cover; object-position:center 55%;
+    border-radius:12px; border:1px solid var(--line); display:block; }
+  .rep-gallery figcaption { color:var(--muted); font-size:11px; margin-top:5px; }
+  .rep-domains { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:12px; }
+  .rep-domain { background:var(--panel-2); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .rep-domain-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .rep-domain-head h4 { margin:0; font-size:14px; }
+  .rep-domain-summary { font-size:12px; color:var(--muted); margin-top:6px; }
+  .rep-status { display:flex; align-items:center; gap:16px; border:1px solid var(--line);
+    border-radius:12px; padding:12px 16px; background:var(--panel-2); flex-wrap:wrap; }
+  .rep-status .big { font-size:20px; font-weight:700; }
+  .rep-status.ok .big { color:var(--ok); }
+  .rep-status.warn .big { color:var(--warn); }
+  .rep-status .sub { color:var(--muted); font-size:12px; }
+  .rep-list { margin:8px 0 0; padding-left:18px; font-size:13px; }
+  .rep-list li { margin:4px 0; }
+  @media (max-width:720px) {
+    .rep-hero img { aspect-ratio:4/3; }
+    .rep-gallery { grid-template-columns:1fr; }
+    .lic-hero { flex-direction:column; align-items:flex-start; }
+    .rep-headline { font-size:20px; }
+  }
   [hidden] { display:none !important; }
   .muted { color:var(--muted); font-size:12px; }
   .footer { color:var(--muted); font-size:12px; text-align:center; margin-top:26px; }
@@ -91,7 +183,7 @@
   <header class="topbar">
     <div>
       <h1>概念工程工作流</h1>
-      <div class="subtitle">一段关键理念 → Description → 5 个 Idea → 5 域 + E/E 底座分波推进（上游交接）→ 冲突校对</div>
+      <div class="subtitle">关键理念 → Description → Idea 候选 → 分波领域设计 · 整车校核 → License 校对 / 概念报告</div>
     </div>
     <div class="top-actions">
       <span id="mode" class="badge">未连接</span>
@@ -136,33 +228,40 @@
     <div id="ideas-list"></div>
   </section>
 
-  <section id="step-layers" class="card" hidden>
+  <section id="step-domains" class="card" hidden>
     <div class="card-head"><span class="step-no">3</span>
-      <div><h2>领域 Agent 输出</h2><p>每个领域的架构报告、结构化声明与属性交接。</p></div>
-    </div>
-    <div id="layer-tabs" class="tabs"></div>
-    <div id="layer-content"></div>
-    <details><summary>查看完整图状态</summary><pre id="layer-raw"></pre></details>
-  </section>
-
-  <section id="step-conflict" class="card" hidden>
-    <div class="card-head"><span class="step-no">4</span>
-      <div class="grow"><h2>冲突校对</h2><p>基于 conflict_rules.yaml 的逐条校核与定向回滚。</p></div>
+      <div class="grow"><h2>领域 Agent 结果 · 整车校核</h2>
+        <p>5 个设计域 + E/E 底座分波生成；出现跨域冲突时仅定向再生相关领域，至多 2 次。</p></div>
       <span id="conflict-badge" class="pill"></span>
     </div>
-    <div id="conflict-summary" class="grid"></div>
+    <div id="domains-content"></div>
     <div id="conflict-content"></div>
-    <details><summary>查看关键规则评估</summary><pre id="conflict-raw"></pre></details>
-  </section>
-
-  <section id="step-artifacts" class="card" hidden>
-    <div class="card-head"><span class="step-no">5</span>
-      <div><h2>工件数据</h2><p>所有不可变 JSON 工件均已落盘，可人工核对。</p></div>
+    <div id="delivery-actions" class="toolbar" hidden>
+      <button id="run-license" class="ghost">License 校对</button>
+      <button id="run-report">输出报告</button>
+      <span id="delivery-status" class="status"></span>
     </div>
-    <div id="artifact-content"></div>
   </section>
 
-  <div class="footer">本地标准库 HTTP 服务 · 结构化输出全部经 schema 校验</div>
+  <section id="step-license" class="card" hidden>
+    <div class="card-head"><span class="step-no">L</span>
+      <div class="grow"><h2>License 校对 · 法规准入</h2>
+        <p>用统一知识库（license_rules.yaml + 24 项整车 KPI）校对本次声明，结论与领域输出同源。</p></div>
+      <span id="license-badge" class="pill"></span>
+    </div>
+    <div id="license-content"></div>
+  </section>
+
+  <section id="step-report" class="card" hidden>
+    <div class="card-head"><span class="step-no">4</span>
+      <div class="grow"><h2>概念设计报告</h2>
+        <p>对本次运行结果的精华汇总：保留技术要点与核心指标，图片只做示意。</p></div>
+      <span id="report-badge" class="pill"></span>
+    </div>
+    <div id="report-content"></div>
+  </section>
+
+  <div class="footer">本地标准库 HTTP 服务 · 结构化输出全部经 schema 校验 · 冲突再生至多 2 次</div>
 </div>
 
 <script>
@@ -183,12 +282,36 @@ const SAMPLE = [
   '热管理覆盖冬季续航衰减、电芯温差与前端进风面积，法规只输出检查项不输出结论。'
 ].join('\n');
 
+const STATUS_LABELS = {
+  SUPPORTED:'支持', ASSUMPTION:'假设', UNKNOWN:'未判定', BLOCKED:'阻断', FAIL:'失败'
+};
+const STATUS_PILL = {
+  SUPPORTED:'ok', ASSUMPTION:'warn', UNKNOWN:'', BLOCKED:'err', FAIL:'err'
+};
+const EVIDENCE_LABELS = {
+  VERIFIED: '已核实', INFERRED: '推断', ASSUMED: '假设',
+  PLATFORM_DEFAULT: '平台兜底', DERIVED: '推算', UNKNOWN: '未知'
+};
+let domainLabelMap = {};
+
+function cnEvidence(value) {
+  return EVIDENCE_LABELS[String(value || '')] || String(value || '');
+}
+function cnDomain(domain) {
+  return domainLabelMap[String(domain || '')] || String(domain || '');
+}
+function statusPill(status) {
+  return `<span class="pill ${STATUS_PILL[status] || ''}">${esc(STATUS_LABELS[status] || status || '—')}</span>`;
+}
+function decisionPill(decision) {
+  const map = {PASS:['ok','符合'], FAIL:['err','不符合'], UNKNOWN:['warn','待确认']};
+  const [kind, label] = map[decision] || ['', decision || '—'];
+  return `<span class="pill ${kind}">${esc(label)}</span>`;
+}
+
 function banner(id, text, show=true) {
   $(id).textContent = text || '';
   $(id).hidden = !show || !text;
-}
-function pill(text, kind) {
-  return `<span class="pill ${kind || ''}">${esc(text)}</span>`;
 }
 function table(rows, cols) {
   if (!rows || !rows.length) return '<div class="muted">（无数据）</div>';
@@ -223,7 +346,7 @@ function renderDesc(doc, kind) {
     ])}
     <div class="section-title">分域 Brief</div>
     ${table(doc.domain_briefs, [
-      {label:'领域',key:'domain_id'}, {label:'职责',key:'scope'},
+      {label:'领域', get: r => cnDomain(r.domain_id)}, {label:'职责',key:'scope'},
       {label:'需决策',key:'required_decisions'}, {label:'接口',key:'interfaces'}
     ])}
     <div class="section-title">验证计划</div><div class="prose">${esc((doc.validation_plan || []).join('；'))}</div>`;
@@ -247,7 +370,7 @@ function renderIdeas(list, kind) {
           <div class="section-title">详细描述</div><div class="prose">${esc(idea.detailed_description)}</div>
           <div class="section-title">领域关注点</div>
           ${table(idea.domain_focus, [
-            {label:'领域',key:'domain_id'}, {label:'关注点',key:'focus'},
+            {label:'领域', get: r => cnDomain(r.domain_id)}, {label:'关注点',key:'focus'},
             {label:'需决策',key:'required_decisions'}, {label:'交接',key:'handoff_expectations'}
           ])}
           <div class="section-title">架构决策</div>
@@ -272,113 +395,241 @@ function renderIdeas(list, kind) {
   $('select-idea').disabled = kind !== 'idea_selection';
 }
 
-function renderLayers(trace) {
-  const results = trace && trace.tool_results ? trace.tool_results : {};
-  const domains = Object.keys(results);
-  if (!domains.length) return;
-  $('step-layers').hidden = false;
-  $('layer-raw').textContent = pretty(trace);
-  $('layer-tabs').innerHTML = domains.map((d,i) =>
-    `<button class="tab ${i===0?'active':''}" data-domain="${esc(d)}">${esc(d)}</button>`).join('');
-  const show = domain => {
-    const r = results[domain] || {};
-    const a = r.assessment || {};
-    $('layer-content').innerHTML = `
-      <div class="section-title">架构报告</div><div class="prose">${esc(a.summary || r.summary)}</div>
-      <div class="section-title">结构化声明（供规则检查）</div>
-      ${table(a.claims, [
-        {label:'Subject',key:'subject'}, {label:'Value',key:'value'}, {label:'单位',key:'unit'},
-        {label:'证据属性',key:'evidence_class'}, {label:'置信度',key:'confidence'},
-        {label:'说明',key:'statement'}
-      ])}
-      <div class="section-title">属性交接</div>
-      ${table(a.property_impacts, [
-        {label:'属性',key:'property_id'}, {label:'说明',key:'description'},
-        {label:'工程影响',key:'engineering_implications'}, {label:'置信度',key:'confidence'}
-      ])}
-      <div class="section-title">RAG 证据</div><pre>${pretty(r.rag_context || [])}</pre>`;
-    [...$('layer-tabs').children].forEach(b => b.classList.toggle('active', b.dataset.domain===domain));
-  };
-  [...$('layer-tabs').children].forEach(b => b.onclick = () => show(b.dataset.domain));
-  show(domains[0]);
+function claimsTable(claims) {
+  if (!claims || !claims.length) return '<div class="muted">（无声明）</div>';
+  return table(claims, [
+    {label:'指标', get: r => r.name + (r.upstream ? '（上游引用）' : '')},
+    {label:'取值', get: r => (r.value === null || r.value === undefined) ? '未声明' : r.value},
+    {label:'单位', get: r => (r.unit && r.unit !== '-') ? r.unit : ''},
+    {label:'证据属性', get: r => cnEvidence(r.evidence_class)}
+  ]);
 }
 
-function renderConflict(c) {
-  if (!c) return;
-  $('step-conflict').hidden = false;
-  const evals = (c.material_evaluations || []).map(e => ({
-    ...e,
-    title: e.title || e.subject,
-    decisionLabel: ({PASS:'通过', FAIL:'失败', UNKNOWN:'未知'})[e.decision] || e.decision
-  }));
-  $('conflict-raw').textContent = pretty({
-    evaluations: evals, summary: c.summary, missing_inputs: c.missing_inputs || []
-  });
-  const badge = $('conflict-badge');
+function domainCardsHtml(rows) {
+  return rows.map(row => `
+    <div class="domain">
+      <div class="domain-head">
+        <h3>${esc(row.name)}</h3>
+        ${statusPill(row.status)}
+        ${row.regenerated ? '<span class="pill warn">已定向再生</span>' : ''}
+        ${(row.platform_default_claims || []).length
+          ? `<span class="pill warn">平台兜底 ${(row.platform_default_claims || []).length} 项</span>` : ''}
+        ${(row.contract_repair_attempts || 0) > 0
+          ? `<span class="pill">契约修复 ${row.contract_repair_attempts} 次</span>` : ''}
+      </div>
+      <div class="prose">${esc(row.summary) || '<span class="muted">（无摘要）</span>'}</div>
+      ${claimsTable(row.claims)}
+    </div>`).join('');
+}
+
+function renderDomains(data) {
+  const rows = data.domain_results || [];
+  if (!rows.length) return;
+  $('step-domains').hidden = false;
+  const gate = data.gate || {};
+  const c = data.conflict || {};
+  const passed = !!gate.passed;
+  const decision = c.decision || gate.decision;
+  const roundInfo = `第 ${(c.round ?? gate.rounds ?? 0) + 1} 轮校核 · 定向再生 ${gate.rounds ?? 0} 次（至多 ${gate.max_rounds ?? 2} 次）`;
+  $('conflict-badge').textContent = passed
+    ? `整车校核通过 · ${roundInfo}`
+    : (decision === 'BLOCKED' ? '校核阻断' : '未决冲突') + ` · ${roundInfo}`;
+  $('conflict-badge').className = 'pill ' + (passed ? 'ok' : 'warn');
+  $('domains-content').innerHTML = domainCardsHtml(rows);
+
   const summary = c.summary || {};
-  const unverified = c.decision === 'PASS' && Number(summary.PASS || 0) === 0;
-  const decisionText = unverified
-    ? '未校核（无有效输入）'
-    : (({PASS:'通过', REGENERATE:'需定向再生',
-        OPEN_CONFLICT:'存在未决冲突', BLOCKED:'无法校核'})[c.decision] || c.decision);
-  badge.textContent = `${decisionText} · 第 ${c.round} 轮`;
-  badge.className = 'pill ' + (c.decision === 'PASS' && !unverified ? 'ok' : 'warn');
-  const labelMap = {PASS:'通过', FAIL:'失败', UNKNOWN:'未判定', BLOCKER:'阻断级', MAJOR:'主要级'};
-  $('conflict-summary').innerHTML = Object.entries(summary).map(([k,v]) =>
-    `<div class="kv"><div class="k">${esc(labelMap[k] || k)}</div><div class="v">${esc(v)}</div></div>`).join('');
-  const missingDomains = Object.entries(c.missing_by_domain || {})
-    .sort((a, b) => b[1] - a[1])
-    .map(([k, v]) => `${k} ${v} 项`).join('、');
-  const readNote = c.claims_read == null ? '' :
-    `已读取 ${Number(c.claims_read)} 条领域声明，命中规则输入主体 ` +
-    `${Number(c.rule_inputs_hit || 0)}/${Number(c.rule_inputs_required || 0)}；`;
-  const unknownNote = readNote + `未判定 ${esc(c.unknown_count ?? 0)} 条` +
-    (missingDomains ? `；缺少输入按领域：${esc(missingDomains)}` : '') +
-    (c.missing_inputs && c.missing_inputs.length
-      ? `；示例：${esc(c.missing_inputs.join('、'))}` : '');
-  const unknownSamples = (c.sample_unknowns || []).map(u => ({
-    ...u, title: u.title || '', decisionLabel: '未判定'
+  const counts = [
+    ['通过', summary.PASS], ['失败', summary.FAIL], ['未判定', summary.UNKNOWN]
+  ].map(([label, value]) =>
+    `<div class="kv"><div class="k">${label}</div><div class="v">${value ?? 0}</div></div>`
+  ).join('');
+  const regen = c.regeneration || {};
+  const regenText = (regen.rounds || 0) > 0
+    ? `已自动定向再生 ${regen.rounds} 轮，最近一轮：${(regen.targets || []).join('、') || '—'}`
+    : '本轮未触发定向再生';
+  const conflicts = (c.conflicts || []).map(item => ({
+    rule_id: item.rule_id,
+    title: item.title,
+    severity: item.severity,
+    domains: (item.domains || []).map(cnDomain),
+    reason: item.why
   }));
-  const materialBlock = evals.length
-    ? table(evals, [
-        {label:'规则',key:'rule_id'}, {label:'名称',key:'title'},
-        {label:'严重度',key:'severity'}, {label:'判定',key:'decisionLabel'},
-        {label:'理由',key:'reason'}
-      ])
-    : '<div class="prose">本轮没有任何规则完成校核（通过 0 条、失败 0 条），因此不能视为“通过”。以下为未判定原因示例。</div>';
   $('conflict-content').innerHTML = `
-    <div class="section-title">逐条校核结果（通过 / 失败理由）</div>
-    ${materialBlock}
-    ${unknownSamples.length ? `
-    <div class="section-title">未判定示例（缺少哪些输入）</div>
-    ${table(unknownSamples, [
-      {label:'规则',key:'rule_id'}, {label:'名称',key:'title'},
-      {label:'缺少输入',key:'missing_inputs'}, {label:'理由',key:'reason'}
-    ])}` : ''}
-    <div class="section-title">冲突明细</div>
-    ${table(c.conflicts, [
-      {label:'规则',key:'rule_id'}, {label:'严重度',key:'severity'},
-      {label:'领域',key:'domains'}, {label:'主题',key:'subject'},
-      {label:'偏差',key:'deviation'}, {label:'原因',key:'why'},
-      {label:'再生',key:'regeneration'}
-    ])}
-    <div class="section-title">再生动作</div>
-    <div class="prose">${esc((c.next_actions||[]).join('；') || '无')}</div>
-    <div class="section-title">受影响 / 未受影响领域</div>
-    <div class="prose">受影响：${esc((c.affected_domains||[]).join('、') || '无')}<br/>
-    未受影响：${esc((c.unaffected_domains||[]).join('、') || '无')}<br/>
-    ${unknownNote}</div>`;
+    <div class="section-title">整车校核结论（${c.rule_count ?? 0} 条规则）</div>
+    ${passed
+      ? `<div class="banner ok">整车校核通过：跨域冲突已收敛，可进入 License 校对或输出报告。</div>`
+      : `<div class="banner warn">整车校核${decision === 'BLOCKED' ? '无法完成' : '未通过'}：${esc(regenText)}。请调整方案后重新运行，暂不开放交付按钮。</div>`}
+    <div class="grid">${counts}</div>
+    <div class="muted" style="margin-top:8px">${esc(regenText)}；已读取领域声明 ${c.claims_read ?? 0} 条，整车 KPI 覆盖 ${c.kpi_declared ?? 0}/${c.kpi_required ?? 0}。</div>
+    ${conflicts.length ? `
+      <div class="section-title">${passed ? '次要提示（不阻断交付）' : '未消除冲突'}</div>
+      ${table(conflicts, [
+        {label:'规则',key:'rule_id'}, {label:'名称',key:'title'},
+        {label:'严重度',key:'severity'}, {label:'涉及领域',key:'domains'},
+        {label:'理由',key:'reason'}
+      ])}` : ''}
+    ${(c.unknown_count || 0) > 0 ? `
+      <div class="muted" style="margin-top:8px">未判定 ${c.unknown_count} 条，缺失输入示例：${esc((c.missing_inputs || []).join('、') || '—')}。</div>` : ''}`;
+
+  $('delivery-actions').hidden = !passed;
+  if (passed) $('delivery-status').textContent = '';
 }
 
-function renderArtifacts(data) {
-  $('step-artifacts').hidden = false;
-  $('artifact-content').innerHTML = `
-    <div class="grid">
-      <div class="kv"><div class="k">Description</div><div class="v">${esc(data.description_ref || '-')}</div></div>
-      <div class="kv"><div class="k">选中 Idea</div><div class="v">${esc(threadId || '-')}</div></div>
-      <div class="kv"><div class="k">工件目录</div><div class="v">${esc(data.artifact_dir || '-')}</div></div>
+function renderLicense(data) {
+  $('step-license').hidden = false;
+  const s = data.summary || {};
+  const total = s.total || 0;
+  const pass = s.PASS ?? 0, fail = s.FAIL ?? 0, unknown = s.UNKNOWN ?? 0;
+  const pct = total ? Math.round(pass / total * 100) : 0;
+  const segPass = total ? pass / total * 100 : 0;
+  const segFail = total ? (pass + fail) / total * 100 : 0;
+  const donut = `conic-gradient(var(--ok) 0 ${segPass}%, var(--err) ${segPass}% ${segFail}%, var(--warn) ${segFail}% 100%)`;
+  $('license-badge').textContent = `符合 ${pass} · 不符合 ${fail} · 待确认 ${unknown}`;
+  $('license-badge').className = 'pill ' + (fail === 0 && unknown === 0 ? 'ok' : 'warn');
+  const checks = (data.checks || []).map(item => {
+    const cls = item.decision === 'PASS' ? 'ok' : (item.decision === 'FAIL' ? 'err' : 'warn');
+    const chips = Object.values(item.inputs || {}).map(pair =>
+      `<span class="chip">${esc(pair.label)} <b>${esc(pair.value)}</b></span>`).join('');
+    return `<div class="lic-check ${cls}">
+      <div class="lic-check-head">
+        <span class="lic-rule">${esc(item.rule_id)}</span>
+        ${decisionPill(item.decision)}
+        <span class="lic-std">${esc(item.standard_ref)}</span>
+      </div>
+      <div class="lic-title">${esc(item.title)}</div>
+      <div class="lic-reason">${esc(item.reason)}</div>
+      ${chips ? `<div class="chips">${chips}</div>` : ''}
+    </div>`;
+  }).join('');
+  const advisories = (data.advisories || []).map(a => `
+    <div class="lic-adv">
+      <div class="lic-adv-head">
+        <span class="lic-rule">${esc(a.id)}</span><b>${esc(a.name)}</b>
+        <span class="pill">${esc(a.phase)}</span>
+        <span class="lic-std">${esc(a.standard_ref)}</span>
+      </div>
+      <div class="lic-reason">${esc(a.requirement)}</div>
+    </div>`).join('');
+  $('license-content').innerHTML = `
+    <div class="lic-hero">
+      <div class="lic-donut" style="background:${donut}">
+        <div class="lic-donut-inner"><b>${pct}%</b><span>数值项符合率</span></div>
+      </div>
+      <div class="grow">
+        <div class="lic-counts">
+          <div class="lic-count ok"><b>${pass}</b><span>符合</span></div>
+          <div class="lic-count err"><b>${fail}</b><span>不符合</span></div>
+          <div class="lic-count warn"><b>${unknown}</b><span>待确认</span></div>
+          <div class="lic-count"><b>${(data.checks || []).length}</b><span>数值校核项</span></div>
+          <div class="lic-count"><b>${(data.advisories || []).length}</b><span>文档级检查</span></div>
+        </div>
+        <div class="lic-meta">知识库 v${esc(data.version)} · 更新 ${esc(data.updated)} ·
+          依据 license_rules.yaml，与本次 24 项整车 KPI 声明同源 · 结论：${data.passed ? '准入前提成立' : '需整改/确认'}</div>
+      </div>
     </div>
-    <div class="section-title">节点状态</div><pre>${pretty(data.node_status || {})}</pre>`;
+    ${(data.platform_defaults || []).length ? `
+      <div class="muted" style="margin-top:10px">参与校对的平台兜底指标：${esc(data.platform_defaults.join('、'))}（需领域/DRE 确认）。</div>` : ''}
+    <div class="section-title">数值类法规校核</div>
+    <div class="lic-checks">${checks || '<div class="muted">（无数据）</div>'}</div>
+    <div class="section-title">文档级待确认清单（人工关闭）</div>
+    <div class="lic-advisories">${advisories || '<div class="muted">（无）</div>'}</div>`;
+}
+
+function renderReport(r) {
+  $('step-report').hidden = false;
+  const c = r.conflict || {};
+  $('report-badge').textContent = `${c.decision_text || c.decision || '未校核'} · 定向再生 ${c.rounds ?? 0} 次`;
+  $('report-badge').className = 'pill ' + (c.decision === 'PASS' ? 'ok' : 'warn');
+  const concept = r.concept || {};
+  const counts = c.summary || {};
+  const license = r.license;
+  const risks = r.risks || {};
+  const conflicts = c.conflicts || [];
+  const minorOnly = conflicts.length > 0 && conflicts.every(x => x.severity === 'MINOR');
+  const kvGrid = [
+    ['差异化', concept.differentiators], ['收益', concept.benefits],
+    ['权衡', concept.tradeoffs], ['风险', concept.risks]
+  ].map(([label, list]) =>
+    `<div class="rep-kv"><div class="k">${label}</div>
+      <div class="v">${esc((list || []).join('；') || '—')}</div></div>`
+  ).join('');
+  const metrics = (r.metrics || []).map(m => {
+    const derived = m.evidence === '推算';
+    return `<div class="rep-metric${derived ? ' derived' : ''}">
+      <div class="k">${esc(m.name)}</div>
+      <div class="v">${esc(m.value ?? '—')}${m.unit ? `<span class="u">${esc(m.unit)}</span>` : ''}</div>
+      <div class="e">${esc(m.evidence || '')}${derived ? ' · 仅展示' : ''}</div>
+    </div>`;
+  }).join('');
+  const domains = (r.domains || []).map(d => `
+    <div class="rep-domain">
+      <div class="rep-domain-head">
+        <h4>${esc(d.name)}</h4>
+        ${statusPill(d.status)}
+        ${d.regenerated ? '<span class="pill warn">已定向再生</span>' : ''}
+        ${(d.platform_defaults || 0) > 0 ? `<span class="pill warn">平台兜底 ${d.platform_defaults} 项</span>` : ''}
+      </div>
+      <div class="rep-domain-summary">${esc(d.summary) || '—'}</div>
+      <div class="chips">${(d.highlights || []).map(h =>
+        `<span class="chip">${esc(h.name)} <b>${esc(h.value)}${esc(h.unit || '')}</b></span>`).join('')}</div>
+    </div>`).join('');
+  let idx = 0;
+  const sec = (title, body) =>
+    `<section class="rep-section"><h3><span class="rep-no">${String(++idx).padStart(2, '0')}</span>${title}</h3>${body}</section>`;
+  const hero = r.hero_image || {};
+  const gallery = (r.gallery || []).map(g =>
+    `<figure><img src="${esc(g.url)}" alt="${esc(g.caption)}" loading="lazy" />` +
+    `<figcaption>${esc(g.caption)}</figcaption></figure>`).join('');
+  $('report-content').innerHTML = `
+    <figure class="rep-hero">
+      <img src="${esc(hero.url || '')}" alt="整车外观示意" loading="lazy" />
+      <div class="rep-caption">${esc(hero.caption || '')}</div>
+      <div class="rep-hero-overlay">
+        <div class="rep-kicker">Concept Design Report</div>
+        <h2 class="rep-headline">${esc(r.title || '概念设计报告')}</h2>
+        <div class="rep-meta">${esc(r.subtitle || '')} · 生成时间 ${esc(r.generated_at || '')}</div>
+      </div>
+    </figure>
+    <div class="rep-lead">${esc(r.abstract || '')}</div>
+    ${sec('项目概述', `
+      <div class="prose">${esc((r.overview || {}).positioning || '')}</div>
+      <div class="prose" style="margin-top:8px">${esc((r.overview || {}).design_thesis || '')}</div>`)}
+    ${sec('概念方案：' + esc(concept.title || ''), `
+      <div class="prose">${esc(concept.principle || '')}</div>
+      <div class="rep-grid">${kvGrid}</div>`)}
+    ${sec('核心指标', `<div class="rep-metrics">${metrics || '<div class="muted">（无）</div>'}</div>`)}
+    ${gallery ? `<div class="rep-gallery">${gallery}</div>` : ''}
+    ${sec('子系统方案精华', `<div class="rep-domains">${domains || '<div class="muted">（无）</div>'}</div>`)}
+    ${sec('整车校核结论', `
+      <div class="rep-status ${c.decision === 'PASS' ? 'ok' : 'warn'}">
+        <div class="big">${esc(c.decision_text || c.decision || '—')}</div>
+        <div class="sub">${c.rule_count ?? 0} 条跨域规则 · 通过 ${counts.PASS ?? 0} / 失败 ${counts.FAIL ?? 0} / 未判定 ${counts.UNKNOWN ?? 0} ·
+          定向再生 ${c.rounds ?? 0} 次（至多 ${c.max_rounds ?? 2} 次）· 涉及 ${esc((c.regenerated_domains || []).join('、') || '无再生')}</div>
+      </div>
+      ${conflicts.length
+        ? `<div class="muted" style="margin-top:10px">${minorOnly
+            ? '次要提示（MINOR，不阻断交付）：'
+            : '未消除冲突：'}</div>` + table(conflicts, [
+            {label:'规则', key:'rule_id'}, {label:'名称', key:'title'},
+            {label:'严重度', key:'severity'}, {label:'理由', key:'reason'}
+          ])
+        : '<div class="muted" style="margin-top:8px">最终轮校核无未消除冲突。</div>'}`)}
+    ${license ? sec('License 校对（法规准入）', `
+      <div class="rep-status ${license.passed ? 'ok' : 'warn'}">
+        <div class="big">${license.passed ? '准入前提成立' : '需整改/确认'}</div>
+        <div class="sub">符合 ${license.summary?.PASS ?? 0} · 不符合 ${license.summary?.FAIL ?? 0} ·
+          待确认 ${license.summary?.UNKNOWN ?? 0} · 知识库 v${esc(license.version || '')}</div>
+      </div>
+      ${(license.exceptions || []).length ? table(license.exceptions, [
+        {label:'检查项', get: row => `${row.rule_id} · ${row.title}`},
+        {label:'结论', get: row => row.decision === 'FAIL' ? '不符合' : '待确认'},
+        {label:'理由', key:'reason'}
+      ]) : '<div class="muted" style="margin-top:8px">数值类检查全部符合。</div>'}`) : ''}
+    ${sec('风险与待确认项', `
+      <ul class="rep-list">${(risks.items || []).map(x => `<li>${esc(x)}</li>`).join('') || '<li class="muted">无</li>'}</ul>
+      ${(risks.platform_defaults || []).length ? `
+        <div class="muted" style="margin-top:8px">平台兜底指标（领域未给出具体值，按 KPI 经验中值参与校核，需确认）：
+          ${esc(risks.platform_defaults.join('、'))}</div>` : ''}`)}`;
 }
 
 function syncButtons() {
@@ -386,20 +637,32 @@ function syncButtons() {
   $('select-idea').disabled = currentKind !== 'idea_selection';
 }
 
+function resetFlow() {
+  ['step-desc', 'step-ideas', 'step-domains', 'step-license', 'step-report']
+    .forEach(id => { $(id).hidden = true; });
+  $('domains-content').innerHTML = '';
+  $('conflict-content').innerHTML = '';
+  $('license-content').innerHTML = '';
+  $('report-content').innerHTML = '';
+  $('delivery-actions').hidden = true;
+  $('delivery-status').textContent = '';
+}
+
 function renderState(data) {
   currentKind = data.kind || null;
+  if (data.domain_labels) domainLabelMap = data.domain_labels;
   $('mode').textContent = data.mode === 'real' ? '真实 LLM' : 'Mock 数据';
   $('mode').className = 'badge ' + (data.mode === 'real' ? 'real' : 'mock');
   threadId = data.thread_id || threadId;
   banner('global-error', data.error);
   if (data.description) renderDesc(data.description, data.kind);
   if (data.ideas && data.ideas.length) renderIdeas(data.ideas, data.kind);
-  if (data.layer_trace && data.layer_trace.tool_results) renderLayers(data.layer_trace);
-  if (data.conflict) renderConflict(data.conflict);
-  if (data.conflict || data.selected_idea) renderArtifacts(data);
+  if (data.domain_results && data.domain_results.length) renderDomains(data);
   $('input-status').textContent = data.kind
     ? '等待人工操作：' + data.kind
-    : (data.conflict ? '流程已完成' : '已暂停');
+    : (data.domain_results && data.domain_results.length
+        ? ((data.gate || {}).passed ? '领域结果已就绪，可选择 License 校对或输出报告' : '领域结果已就绪，但整车校核未通过')
+        : '已暂停');
   syncButtons();
 }
 
@@ -415,6 +678,7 @@ async function start() {
   const text = $('source-text').value.trim();
   if (!text) { banner('global-error', '请先输入关键理念语句。'); return; }
   $('start').disabled = true;
+  resetFlow();
   $('input-status').textContent = '正在生成 Description，真实 LLM 可能需要数分钟…';
   try {
     renderState(await post('/api/newflow/start', {
@@ -432,13 +696,23 @@ async function resume(value) {
   banner('global-error', '');
   $('input-status').textContent = value.action === 'confirm'
     ? '正在生成 Idea，真实 LLM 可能需要数分钟，请勿关闭页面…'
-    : '正在运行 5 域 + E/E 底座 Agent 与冲突校对，可能需要数分钟…';
+    : '正在运行 5 域 + E/E 底座 Agent 与整车校核（冲突时自动定向再生，至多 2 次），可能需要数分钟…';
   try {
     renderState(await post('/api/newflow/resume', {thread_id: threadId, resume: value}));
   } catch (err) {
     banner('global-error', err.message);
     syncButtons();
   }
+}
+
+async function fetchDelivery(path) {
+  return post(path, {thread_id: threadId});
+}
+
+async function loadReport() {
+  const report = await fetchDelivery('/api/newflow/report');
+  renderReport(report);
+  $('step-report').scrollIntoView({behavior:'smooth', block:'start'});
 }
 
 $('load-sample').onclick = () => { $('source-text').value = SAMPLE; };
@@ -448,6 +722,40 @@ $('select-idea').onclick = () => {
   const chosen = document.querySelector('input[name=idea]:checked');
   if (!chosen) { banner('global-error', '请选择一个 Idea。'); return; }
   resume({idea_id: chosen.value});
+};
+$('run-license').onclick = async () => {
+  $('run-license').disabled = true;
+  $('run-report').disabled = true;
+  $('delivery-status').textContent = '正在用 License 知识库校对本次声明…';
+  banner('global-error', '');
+  try {
+    renderLicense(await fetchDelivery('/api/newflow/license'));
+    $('step-license').scrollIntoView({behavior:'smooth', block:'start'});
+    if (!$('step-report').hidden) await loadReport();
+    $('delivery-status').textContent = '';
+  } catch (err) {
+    banner('global-error', err.message);
+    $('delivery-status').textContent = '';
+  } finally {
+    $('run-license').disabled = false;
+    $('run-report').disabled = false;
+  }
+};
+$('run-report').onclick = async () => {
+  $('run-license').disabled = true;
+  $('run-report').disabled = true;
+  $('delivery-status').textContent = '正在汇总本次运行结果，生成精华报告…';
+  banner('global-error', '');
+  try {
+    await loadReport();
+    $('delivery-status').textContent = '';
+  } catch (err) {
+    banner('global-error', err.message);
+    $('delivery-status').textContent = '';
+  } finally {
+    $('run-license').disabled = false;
+    $('run-report').disabled = false;
+  }
 };
 $('check-llm').onclick = async () => {
   $('llm-result').hidden = true;
