@@ -8,6 +8,7 @@ import pytest
 
 from concept_platform.agents import AgentBackendValidationError
 from concept_platform.assessment_schemas import LayerAssessment
+from concept_platform.engineering_knowledge import DOMAIN_SUBMITTABLE_PROPERTY_IDS
 from concept_platform.layer_agents import (
     HANDOFF_DEPS,
     MAX_HANDOFF_CLAIMS,
@@ -16,6 +17,7 @@ from concept_platform.layer_agents import (
     handed_over_claims,
     plan_tool_waves,
     validate_handoff_refs,
+    validate_submittable_property_ids,
 )
 from concept_platform.state import NodeStatus
 
@@ -25,6 +27,7 @@ MANIFEST = "sha256:handoff-manifest"
 def assessment(
     domain: str,
     claims: list[dict[str, Any]] | None = None,
+    property_ids: tuple[str, ...] = ("package_space",),
 ) -> LayerAssessment:
     return LayerAssessment.model_validate(
         {
@@ -37,10 +40,11 @@ def assessment(
             "layer_id": domain,
             "property_impacts": [
                 {
-                    "property_id": "package_space",
-                    "description": f"{domain} package impact.",
+                    "property_id": property_id,
+                    "description": f"{domain} {property_id} impact.",
                     "engineering_implications": "Needs deterministic verification.",
                 }
+                for property_id in property_ids
             ],
             "claims": claims
             if claims is not None
@@ -149,3 +153,63 @@ def test_foreign_domain_subject_is_rejected() -> None:
             domain="chassis",
             allowed={},
         )
+
+
+# --- submittable property ids -------------------------------------------------
+#
+# The prompt lists the ids a domain may declare; nothing enforced the list until
+# validate_submittable_property_ids. A model answering `bom_cost` instead of
+# `cost_mek` produced a structurally valid proposal, the handoff check had nothing
+# to say, and the cost projection silently dropped the row -- the approval screen
+# then read "no domain submitted cost this run" with every test green.
+
+
+def test_a_property_id_outside_the_whitelist_is_rejected() -> None:
+    with pytest.raises(AgentBackendValidationError) as exc:
+        validate_submittable_property_ids(
+            assessment("body", property_ids=("mass", "bom_cost")), domain="body"
+        )
+
+    message = str(exc.value)
+    assert "bom_cost" in message
+    assert "allowed: " + ", ".join(DOMAIN_SUBMITTABLE_PROPERTY_IDS) in message
+
+
+def test_the_rejection_message_quotes_the_shared_tuple_not_a_literal() -> None:
+    """The allowed set is derived, so it cannot drift away from the rubric table."""
+
+    with pytest.raises(AgentBackendValidationError) as exc:
+        validate_submittable_property_ids(
+            assessment("body", property_ids=("bom_cost",)), domain="body"
+        )
+
+    quoted = str(exc.value).split("allowed: ", 1)[1]
+    assert quoted == ", ".join(DOMAIN_SUBMITTABLE_PROPERTY_IDS)
+
+
+def test_every_submittable_id_passes_in_one_proposal() -> None:
+    """No false rejection: the whole whitelist in a single assessment is accepted."""
+
+    validate_submittable_property_ids(
+        assessment("body", property_ids=DOMAIN_SUBMITTABLE_PROPERTY_IDS), domain="body"
+    )
+
+
+def test_the_whitelist_equals_the_rubric_table_on_this_runtime() -> None:
+    """Documents a deliberate semantic difference from the subgraph branch.
+
+    There, four ids were submittable and the other four rubrics were platform-level
+    findings a single domain could not hand over, so `investment` was refused even
+    though it had a rubric. Here the layer agent runs one flat set of eight domain
+    tools and its prompt lists all eight, so a narrower tuple would reject ids the
+    prompt itself demands. If someone narrows the tuple without changing the prompt,
+    this test is the first thing that fails.
+    """
+
+    from concept_platform.engineering_knowledge import PROPERTY_RUBRICS
+
+    assert set(DOMAIN_SUBMITTABLE_PROPERTY_IDS) == set(PROPERTY_RUBRICS)
+    # The specific id that flipped, spelled out so the diff is readable.
+    validate_submittable_property_ids(
+        assessment("body", property_ids=("investment",)), domain="body"
+    )

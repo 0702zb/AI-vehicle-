@@ -160,6 +160,15 @@ target.
 conflict -> property flow, including one targeted regeneration. `tests/test_rule_checks.py`
 covers the YAML engine, conflict reports and on-demand property/rule checks.
 `tests/test_layer_prompts.py` guards the prompt contract for all six tools, and
-`tests/test_layer_handoffs.py` guards the wave scheduler and handoff validation
+`tests/test_layer_handoffs.py` guards the wave scheduler, handoff validation
 (fabricated, rewritten and foreign-domain references, one-hop relay, status-only
-handoffs).
+handoffs) and the submittable-property-id check.
+
+That last check is a backend rule, not a prompt request: the domain instruction lists
+the ids a domain may declare, but nothing enforced the list, so a model answering
+`bom_cost` instead of `cost_mek` produced a structurally valid proposal whose cost row
+the projection dropped. Rejecting the id costs the whole domain its result — downstream
+domains see `status=blocked` and degrade — because quietly dropping the record would
+leave a report that reads as complete with a fact missing from it. The check runs on the
+first pass and again after a key-metric contract repair, since a repair regenerates the
+whole proposal and can reintroduce an id the first pass did not carry.

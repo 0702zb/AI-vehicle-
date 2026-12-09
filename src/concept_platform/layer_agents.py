@@ -651,6 +651,31 @@ def _claims_from_result(result: Mapping[str, Any] | None) -> list[dict[str, Any]
         return []
     return [dict(claim) for claim in claims if isinstance(claim, Mapping)]
 
+def validate_submittable_property_ids(proposal: LayerAssessment, *, domain: str) -> None:
+    """Reject property ids the platform will not accept from a domain.
+
+    The domain instruction lists the ids a domain may declare, but nothing enforced
+    the list, so a model answering ``bom_cost`` instead of ``cost_mek`` produced a
+    structurally valid proposal whose cost row the approval projection dropped. The
+    screen then said "no domain submitted cost this run" and no assertion failed.
+    That is the failure this check exists to prevent, and it is the same shape as the
+    handoff rules above: a prompt is a request, the backend is the contract.
+
+    A rejected id costs the whole domain its result, which is deliberate. Downstream
+    domains see ``status=blocked`` and degrade, whereas quietly dropping the record
+    would leave the report looking complete while a fact inside it vanished.
+    """
+
+    allowed = set(DOMAIN_SUBMITTABLE_PROPERTY_IDS)
+    rejected = sorted({impact.property_id for impact in proposal.property_impacts} - allowed)
+    if rejected:
+        raise AgentBackendValidationError(
+            f"{domain} declared property ids outside the submittable set: "
+            + ", ".join(rejected[:3])
+            + "; allowed: "
+            + ", ".join(DOMAIN_SUBMITTABLE_PROPERTY_IDS)
+        )
+
 
 LAYER_ROUTER_SYSTEM_INSTRUCTION = (
     "你是 Layer Router。概念只输入一次。"
@@ -1040,6 +1065,7 @@ def create_layer_agent_node(
                 validate_handoff_refs(
                     result.proposal, domain=call.tool_name, allowed=handed_over
                 )
+                validate_submittable_property_ids(result.proposal, domain=call.tool_name)
         except AgentBackendValidationError as exc:
             trace = {
                 "status": NodeStatus.BLOCKED.value,
@@ -1097,6 +1123,11 @@ def create_layer_agent_node(
                     validate_handoff_refs(
                         repaired.proposal, domain=call.tool_name, allowed=handed_over
                     )
+                    # Checked here too: a contract repair re-generates the whole
+                    # proposal, so it can reintroduce an id the first pass did not
+                    # carry. Raising lands in the except below, which keeps the
+                    # pre-repair result instead of accepting the illegal one.
+                    validate_submittable_property_ids(repaired.proposal, domain=call.tool_name)
                 except AgentBackendValidationError:
                     break
                 remaining = undetermined_key_metrics(
