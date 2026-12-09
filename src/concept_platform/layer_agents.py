@@ -450,6 +450,13 @@ def build_handoff(domain: str, assessment: LayerAssessment) -> dict[str, Any]:
                 "description": impact.description,
                 "evidence_class": impact.evidence_class.value,
                 "confidence": impact.confidence.value,
+                # A typed increment survives the boundary or the consumer is asked to
+                # re-invent it from prose. ``None`` is carried as None, never as 0.0:
+                # "no cost basis" and "costs nothing" are different facts downstream.
+                "delta_value": impact.delta_value,
+                "delta_unit": impact.delta_unit,
+                "delta_basis": impact.delta_basis,
+                "reuse_declaration": impact.reuse_declaration,
             }
             for impact in assessment.property_impacts
         ],
@@ -920,6 +927,8 @@ def domain_tool_system_instruction(name: str, contract: str = "") -> str:
         + "、".join(DOMAIN_SUBMITTABLE_PROPERTY_IDS)
         + "。"
     )
+
+
 def create_layer_agent_node(
     *,
     adapter: ProviderAdapter | None = None,

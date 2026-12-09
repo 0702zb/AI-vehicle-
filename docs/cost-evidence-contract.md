@@ -160,3 +160,24 @@ view = build_cost_view(run_state)   # run_state 是平台 RunState 的 dict 形�
   新名字不会让那条测试变红——真正的护栏是新加的三条。
 - **没有成本库**。所有行的 `evidence_class` 最高只能到 `ASSUMED`，除非域 Agent 引用了已验证的
   成本证据（此时 `source_ids` 必须指向该证据）。
+
+---
+
+## 10. 跨域交接
+
+`build_handoff` 是下游域 Agent 唯一能看到的上游事实集。成本增量必须穿过这道边界，
+否则下游只能看到 `property_id: "cost_mek"` 而没有金额，被迫从 `summary` 散文里重新猜一个数——
+这正是 `summary` 被排除在交接之外要防的事。
+
+交接里的 `property_impacts` 现在带 `delta_value` / `delta_unit` / `delta_basis` /
+`reuse_declaration`，语义与投影一致：
+
+- 未量化保留 `null`，**不写 `0.0`**。"没有依据" 和 "增量是零" 是两个不同的事实，
+  下游若把前者读成后者，会把缺口当成结论。
+- `delta_basis` 一起交接，`per_vehicle` 与 `one_off` 在下游仍然可区分，不会因为过了边界
+  就能相加。
+- 金额只是**候选事实**，下游引用它仍要写进自己的 `claims` 并走 `validate_handoff_refs`；
+  交接不构成证据等级提升。
+
+`tests/test_layer_handoffs.py` 钉住三条：有价增量带金额与口径、未量化保持 `null`、
+同额不同口径不会被抹平。

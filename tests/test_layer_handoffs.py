@@ -155,6 +155,71 @@ def test_foreign_domain_subject_is_rejected() -> None:
         )
 
 
+# --- cost amounts across the boundary -----------------------------------------
+#
+# PropertyImpact is defined as "a downstream handoff record", yet the handoff used
+# to drop delta_value/delta_basis. A consumer then saw property_id="cost_mek" with
+# no amount and could only re-derive it from prose -- exactly the quoting the
+# summary exclusion exists to prevent.
+
+
+def cost_assessment(
+    domain: str,
+    delta_value: float | None,
+    delta_basis: str | None,
+) -> LayerAssessment:
+    return LayerAssessment.model_validate(
+        {
+            "project_id": "project-a",
+            "concept_id": "concept-handoff",
+            "concept_version": "brief-v1",
+            "context_manifest_hash": MANIFEST,
+            "status": "assumption",
+            "summary": f"{domain} architecture report.",
+            "layer_id": domain,
+            "property_impacts": [
+                {
+                    "property_id": "cost_mek",
+                    "description": f"{domain} cost impact.",
+                    "engineering_implications": "Needs BOM confirmation.",
+                    "delta_value": delta_value,
+                    "delta_unit": "CNY" if delta_value is not None else None,
+                    "delta_basis": delta_basis,
+                }
+            ],
+            "claims": [claim(f"{domain}.cost_cny", delta_value or 0)],
+            "overall_assessment": "FEASIBLE_WITH_CONDITIONS",
+        }
+    )
+
+
+def test_a_priced_impact_keeps_its_amount_and_basis() -> None:
+    handoff = build_handoff("powertrain", cost_assessment("powertrain", 1250.0, "per_vehicle"))
+    (impact,) = handoff["property_impacts"]
+    assert impact["property_id"] == "cost_mek"
+    assert impact["delta_value"] == 1250.0
+    assert impact["delta_unit"] == "CNY"
+    assert impact["delta_basis"] == "per_vehicle"
+    assert impact["reuse_declaration"] is None
+
+
+def test_an_unpriced_impact_stays_absent_rather_than_zero() -> None:
+    handoff = build_handoff("powertrain", cost_assessment("powertrain", None, None))
+    (impact,) = handoff["property_impacts"]
+    assert impact["delta_value"] is None
+    assert impact["delta_unit"] is None
+    assert impact["delta_basis"] is None
+
+
+def test_a_one_off_investment_keeps_its_own_basis() -> None:
+    """per_vehicle and one_off must stay distinguishable; the handoff carries the label."""
+
+    priced = build_handoff("body", cost_assessment("body", 2400.0, "per_vehicle"))
+    spend = build_handoff("body", cost_assessment("body", 2400.0, "one_off"))
+    assert priced["property_impacts"][0]["delta_value"] == spend["property_impacts"][0]["delta_value"]
+    assert priced["property_impacts"][0]["delta_basis"] != spend["property_impacts"][0]["delta_basis"]
+
+
 # --- submittable property ids -------------------------------------------------
 #
 # The prompt lists the ids a domain may declare; nothing enforced the list until
