@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from concept_platform.engineering_knowledge import PROPERTY_COST_MEK
 from concept_platform.state import NodeStatus
 
 _STATUS_LABEL: dict[str, str] = {
@@ -31,7 +32,9 @@ _VERDICT_LABEL: dict[str, str] = {
 }
 
 #: The one property id that carries a cost increment (see 00-conflict-protocol §4).
-_COST_PROPERTY_ID = "cost_mek"
+#: Aliased rather than inlined so the projection keeps a name of its own, but the
+#: value comes from the rubric table: a rename there cannot leave this filter dark.
+_COST_PROPERTY_ID = PROPERTY_COST_MEK
 #: Only per-vehicle amounts share a denominator; tooling and annualised figures do not.
 _ADDITIVE_BASIS = "per_vehicle"
 #: The platform reports cost in one currency. The projection cannot convert, so a

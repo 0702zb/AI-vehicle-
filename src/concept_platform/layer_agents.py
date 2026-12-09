@@ -43,7 +43,12 @@ from concept_platform.agents import (
 from concept_platform.assessment_schemas import LayerAssessment, LayerClaim
 from concept_platform.config import Environment
 from concept_platform.domain_knowledge import render_domain_detail
-from concept_platform.engineering_knowledge import DOMAIN_PACKS, ConfidenceLevel, EvidenceClass
+from concept_platform.engineering_knowledge import (
+    DOMAIN_PACKS,
+    DOMAIN_SUBMITTABLE_PROPERTY_IDS,
+    ConfidenceLevel,
+    EvidenceClass,
+)
 from concept_platform.key_metrics import (
     KeyMetric,
     coerce_scalar,
@@ -864,6 +869,32 @@ def _definition(
     )
 
 
+def domain_tool_system_instruction(name: str, contract: str = "") -> str:
+    """Compose one domain tool agent's instruction.
+
+    Kept as a named function so the generated property-id whitelist can be asserted
+    directly: it is built from ``DOMAIN_SUBMITTABLE_PROPERTY_IDS``, and a test that
+    only saw the assembled agent definition would have to build a whole registry.
+    ``contract`` is the whole-vehicle key-metric contract rendered for this domain;
+    it stays a parameter because its content is per-run, not per-domain.
+    """
+
+    return (
+        LAYER_SHARED_SYSTEM_PROMPT
+        + "\n"
+        + render_domain_pack(DOMAIN_PACKS[name])
+        + "\n"
+        + render_domain_detail(name)
+        + ("\n" + contract if contract else "")
+        + "\n"
+        + SHARED_RULES
+        + "\n"
+        + REVISION_RULE
+        + "\nlayer_id 必须等于 Domain Pack 的 domain_id。"
+        + "property_impacts.property_id 只能使用 "
+        + "、".join(DOMAIN_SUBMITTABLE_PROPERTY_IDS)
+        + "。"
+    )
 def create_layer_agent_node(
     *,
     adapter: ProviderAdapter | None = None,
@@ -920,22 +951,7 @@ def create_layer_agent_node(
                 agent_id=tool.agent_id,
                 input_schema=ToolAgentInput,
                 output_schema=ToolAgentProposal,
-                system_instruction=(
-                    LAYER_SHARED_SYSTEM_PROMPT
-                    + "\n"
-                    + render_domain_pack(DOMAIN_PACKS[name])
-                    + "\n"
-                    + render_domain_detail(name)
-                    + ("\n" + contract if contract else "")
-                    + "\n"
-                    + SHARED_RULES
-                    + "\n"
-                    + REVISION_RULE
-                    + "\nlayer_id 必须等于 Domain Pack 的 domain_id。"
-                    + "property_impacts.property_id 只能使用 mass、package_space、"
-                    + "efficiency_range、cost_mek、investment、safety_regulation、"
-                    + "cop_rate、timeline_maturity。"
-                ),
+                system_instruction=domain_tool_system_instruction(name, contract),
                 provider_id=provider_id,
                 model_id=model_id,
                 model_version=model_version,

@@ -298,6 +298,11 @@ DOMAIN_PACKS: dict[str, DomainPack] = {
     ),
 }
 
+#: The one property id that carries a domain cost increment. Defined as a constant
+#: because the same id is the rubric key, the domain prompt whitelist and the cost
+#: projection filter; three copies of one string fail silently and never raise.
+PROPERTY_COST_MEK = "cost_mek"
+
 PROPERTY_RUBRICS: dict[str, PropertyRubric] = {
     "mass": PropertyRubric(
         property_id="mass",
@@ -388,8 +393,8 @@ PROPERTY_RUBRICS: dict[str, PropertyRubric] = {
             "Final verdict",
         ),
     ),
-    "cost_mek": PropertyRubric(
-        property_id="cost_mek",
+    PROPERTY_COST_MEK: PropertyRubric(
+        property_id=PROPERTY_COST_MEK,
         property_name="Cost vs. MEK",
         objective="Evaluate concept cost implications against the defined vehicle cost target.",
         evaluation_dimensions=(
@@ -538,3 +543,13 @@ PROPERTY_RUBRICS: dict[str, PropertyRubric] = {
         ),
     ),
 }
+
+#: Property ids a domain agent may declare on this runtime.
+#:
+#: Equal to the registered rubric set on purpose. This runtime runs one flat set of
+#: eight domain tools and its prompt whitelist lists exactly these eight ids, so a
+#: narrower "domain-deliverable" subset would reject ids the prompt itself asks for:
+#: the domain would come back blocked for obeying its own instructions. Derived from
+#: the rubric table rather than restated, so the prompt, the projection filter and the
+#: backend check cannot drift apart. Defined after the table because it reads it.
+DOMAIN_SUBMITTABLE_PROPERTY_IDS: tuple[str, ...] = tuple(PROPERTY_RUBRICS)
