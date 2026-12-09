@@ -145,6 +145,15 @@ contains no stray literal.
 `approved_package`: shape, gap semantics, and the rule that cost must not enter the
 version-bundle hash while the cost-library version does enter `model_rule_versions`.
 
+The `cost_mek` rubric no longer promises a verdict it cannot reach. Its `decision_rules`
+used PASS / CONDITIONAL / FAIL while `ProposalStatus` deliberately excludes PASS and FAIL,
+and its `required_evidence` asked for a "Program MEK target" that no schema carries;
+`RULE-VEH-804`, the threshold it referred to, exists only in documentation. Nothing raised
+because `render_property_rubric()` has no caller, so the rules never reached a model. The
+rubric now states the four reachable statuses and lists the handovers a domain can
+actually make; the pass/fail decision waits for RULE-VEH-804 and a place to inject the
+target.
+
 ## Tests
 
 `tests/test_workflow_smoke.py` covers the full description -> idea -> layer ->

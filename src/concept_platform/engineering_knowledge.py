@@ -396,30 +396,38 @@ PROPERTY_RUBRICS: dict[str, PropertyRubric] = {
     PROPERTY_COST_MEK: PropertyRubric(
         property_id=PROPERTY_COST_MEK,
         property_name="Cost vs. MEK",
-        objective="Evaluate concept cost implications against the defined vehicle cost target.",
+        objective="Collect the per-domain cost increments that make up the vehicle cost position.",
         evaluation_dimensions=(
             "Cost drivers",
-            "Target deviation",
+            "Basis and currency consistency",
             "Cost offsets",
             "Cost uncertainty",
         ),
+        #: The platform has no MEK target anywhere in its schemas, so a rubric that
+        #: demands one can never be satisfied: it would report INSUFFICIENT_INFORMATION
+        #: for every run while looking perfectly reasonable in the table. The items
+        #: below are what the domains actually hand over once a cost basis exists.
         required_evidence=(
-            "Program MEK target",
-            "Layer cost-impact records",
-            "Registered deterministic cost outputs where available",
+            "Per-domain cost increments with delta_value and delta_basis",
+            "Reuse declarations where an existing part carries the cost",
+            "A statement of the missing cost data when no basis exists",
         ),
+        #: Verdicts use ProposalStatus language on purpose. The earlier PASS / CONDITIONAL
+        #: / FAIL wording named states this platform forbids a model from emitting
+        #: (see agents.ProposalStatus), and the cost threshold it referred to,
+        #: RULE-VEH-804, is documented but not implemented. Cost is summed, never
+        #: judged here; the pass/fail decision is deferred to that rule once it lands.
         decision_rules=(
-            "PASS: validated cost evidence demonstrates compliance.",
-            "CONDITIONAL: compliance depends on identified offsets or unresolved assumptions.",
-            "FAIL: validated evidence demonstrates a target violation.",
-            "INSUFFICIENT_INFORMATION: cost target or evidence is unavailable.",
+            "supported: every declared increment carries value, basis and currency.",
+            "assumption: increments rest on a stated but unverified cost basis.",
+            "unknown: at least one domain has no cost basis; report that, never zero.",
+            "blocked: the upstream value the increment depends on was itself blocked.",
         ),
         output_requirements=(
-            "Cost target",
-            "Validated cost result",
+            "Cost increments by domain with basis and currency",
             "Major cost drivers",
             "Offset opportunities",
-            "Final verdict",
+            "Which cost data is still missing",
         ),
     ),
     "investment": PropertyRubric(

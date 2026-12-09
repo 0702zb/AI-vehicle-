@@ -10,9 +10,13 @@
 
 ## 1. 问题陈述
 
-`cost_mek` rubric 的 `required_evidence` 第三条是 "Registered deterministic cost outputs where
-available"。这条输入的**生产者不存在**：没有成本库、没有单价表、没有目标 MEK 的注入口。
-结果是在终审材料里"成本未被评估"这件事**根本不出现**——专家看到一份完整报告，不会想到问成本。
+`cost_mek` rubric 原来要求的三类证据里，有两类的**生产者不存在**：平台没有成本库、没有单价
+表，也没有目标 MEK 的注入口。结果是终审材料里"成本未被评估"这件事**根本不出现**——专家看到
+一份完整报告，不会想到问成本。
+
+（该 rubric 已按 `docs/domain-layer.md` C-27 修正：`required_evidence` 改为域侧确实能交付的三项，
+判定词表改为 `supported` / `assumption` / `unknown` / `blocked`，与 `ProposalStatus` 对齐。
+合规判定仍等目标 MEK 的注入口就位后由 RULE-VEH-804 承担。）
 
 本契约的目标不是补齐一个金额，而是让"缺"这件事在终审材料里可见、可分类、可追问。一个没有
 来源的数字会把追问关掉；一个显式标注的缺口才会把它打开。

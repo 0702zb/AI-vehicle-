@@ -118,13 +118,19 @@
 
 ### 3.4 Cost vs. MEK（`cost_mek`，已注册）
 
-- 目标：概念成本增量 vs MEK 目标；聚合各域成本驱动。
+- 目标：收集各域提交的成本增量，在同一基准与同一币种下汇总；**不做合规判定**。
 - 聚合：按零件/模块清单汇总，区分一次性投资（模具/设备）与单车 BOM；
-  币种/税率/年降假设统一。
-- 冲突规则：RULE-VEH-804（增量 ≤ 目标 +2%）。
+  只有 `per_vehicle` + `CNY` 才可相加，其它基准与币种照显但不进合计；
+  缺成本依据记 `unknown` 并写明缺什么，不得记 0。
+- 冲突规则（文档有、平台未实现）：RULE-VEH-804（增量 ≤ 目标 +2%）。
+  平台当前没有任何字段承载 MEK 目标，该判据无法求值，因此本 rubric 不再输出
+  PASS/CONDITIONAL/FAIL，改为四态（`supported` / `assumption` / `unknown` / `blocked`），
+  与 `ProposalStatus` 对齐——模型本来就不被允许返回 PASS 或 FAIL。
 - 典型冲突：800V/激光雷达/热泵 vs 成本（energy/adas/thermal）、
   轻量化材料 vs 成本（body）、Zonal 架构 vs 线束降本（ee）。
-- 裁决：有成本工具 → PASS/FAIL；仅类比估算 → CONDITIONAL。
+- 裁决：增量均带 value/basis/currency → `supported`；依赖未验证的成本基线 →
+  `assumption`；某域无成本依据 → `unknown`；所依赖的上游为 `blocked` → `blocked`。
+  合规判定留给 RULE-VEH-804 落地后由规则引擎执行。
 
 ### 3.5 Investment（`investment`，待接入）
 
@@ -188,7 +194,7 @@
 | mass | body, chassis, drive, energy, ee, thermal, interior, adas | RULE-VEH-801 |
 | package_space | body, chassis, energy, interior, thermal, adas | RULE-PKG-* |
 | efficiency_range | body, drive, energy, thermal, mass | RULE-VEH-802/803/809 |
-| cost_mek | 全域 | RULE-VEH-804 |
+| cost_mek | 全域 | RULE-VEH-804（未实现，见 §3.4） |
 | investment | 全域（一次性投入） | C3（无专用规则） |
 | safety_regulation | body, chassis, energy, ee, adas, thermal | RULE-VEH-811, RULE-REG-* |
 | cop_rate | 全域（模块复用） | RULE-VEH-805/812 |
