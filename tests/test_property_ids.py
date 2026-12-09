@@ -50,3 +50,16 @@ def test_domain_prompt_whitelist_is_derived_from_the_tuple() -> None:
     whitelist_line = instruction.rsplit("只能使用", 1)[-1]
     for property_id in not_submittable:
         assert property_id not in whitelist_line
+
+
+def test_domain_prompt_states_what_the_backend_will_do() -> None:
+    """The list is a request unless the prompt names the enforcement behind it.
+
+    ``validate_submittable_property_ids`` blocks the whole domain on an unknown id.
+    A prompt that only lists ids reads as advice, and a model that ignores advice
+    costs the run a domain without ever knowing why.
+    """
+
+    instruction = domain_tool_system_instruction("body")
+    assert "会被后端拒绝" in instruction
+    assert "blocked" in instruction

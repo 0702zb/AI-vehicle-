@@ -658,6 +658,7 @@ def _claims_from_result(result: Mapping[str, Any] | None) -> list[dict[str, Any]
         return []
     return [dict(claim) for claim in claims if isinstance(claim, Mapping)]
 
+
 def validate_submittable_property_ids(proposal: LayerAssessment, *, domain: str) -> None:
     """Reject property ids the platform will not accept from a domain.
 
@@ -925,7 +926,7 @@ def domain_tool_system_instruction(name: str, contract: str = "") -> str:
         + "\nlayer_id 必须等于 Domain Pack 的 domain_id。"
         + "property_impacts.property_id 只能使用 "
         + "、".join(DOMAIN_SUBMITTABLE_PROPERTY_IDS)
-        + "。"
+        + "。清单外的 id 会被后端拒绝，本域整份报告判为 blocked、下游随之降级。"
     )
 
 
