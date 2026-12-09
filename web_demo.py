@@ -462,6 +462,7 @@ def _conflict_view(material: dict[str, Any]) -> dict[str, Any] | None:
 
 async def _newflow_payload(result: dict[str, Any], session: dict[str, Any]) -> dict[str, Any]:
     from concept_platform.key_metrics import domain_labels
+    from concept_platform.presentation import build_cost_view
 
     material = await _load_run_material(result, session)
     metric = material["metric"]
@@ -508,6 +509,7 @@ async def _newflow_payload(result: dict[str, Any], session: dict[str, Any]) -> d
             metric["labels"].get(name, name) for name in metric["platform_default_names"]
         ],
         "conflict": conflict,
+        "cost": build_cost_view({"coverage": coverage}),
         "artifact_dir": str(NEW_FLOW_ARTIFACT_DIR),
         "error": coverage.get("description_error") or coverage.get("idea_error"),
     }

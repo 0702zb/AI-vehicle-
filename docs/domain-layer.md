@@ -105,6 +105,32 @@ orchestrator
 - `demo_property_flow.py` / `studio_demo.py`: developer/user demo using the same
   layer node and provider-neutral executor.
 
+## Cost at the human gate
+
+Cost is a projection, not a check. `presentation.build_cost_view` restates what each
+domain submitted and never computes, converts or judges a number; `web_demo.py` exposes
+the result as `cost` in the state payload and the UI renders one row per domain that ran.
+
+Four gap classes are kept apart, because folding them together would turn "nobody
+measured cost" into "cost is zero":
+
+- the domain never ran (`domain_status` blocked or fail, so it could not have produced one);
+- a record was submitted without an amount (`delta_value` null);
+- an amount was submitted without a basis or unit;
+- an amount was submitted in a currency other than CNY.
+
+Only `per_vehicle` + `CNY` amounts enter the partial total. A one-off mould cost is shown
+with `/一次性` and never added to a per-vehicle figure; a foreign-currency amount is shown
+and excluded rather than converted at a rate nobody recorded. `partial_total_basis` is
+absent when no domain produced an addable amount, so the UI states that no total exists
+instead of printing `+0`. The three definitions of the cost property id now derive from
+`engineering_knowledge.PROPERTY_COST_MEK`, and `tests/test_property_ids.py` pins the
+relationships that the prompt substring assertions cannot see.
+
+`docs/cost-evidence-contract.md` is the field contract for whoever assembles
+`approved_package`: shape, gap semantics, and the rule that cost must not enter the
+version-bundle hash while the cost-library version does enter `model_rule_versions`.
+
 ## Tests
 
 `tests/test_workflow_smoke.py` covers the full description -> idea -> layer ->
