@@ -168,6 +168,17 @@ def test_tool_agent_input_carries_required_and_missing_claims() -> None:
     assert payload.missing_claims == ["body.cd"]
 
 
+def test_cost_increment_requirement_is_locked_in_both_prompts() -> None:
+    """Removing this silently would make every cost row read "未提供" for no reason."""
+
+    for rule in (LAYER_REQUIRED_OUTPUT_RULE, SHARED_RULES):
+        assert "cost_mek" in rule
+        for field in ("delta_value", "delta_unit", "delta_basis"):
+            assert field in rule
+        # One currency only: the projection sums CNY and cannot convert anything else.
+        assert "CNY" in rule
+
+
 def test_domain_prompt_sections_have_no_cross_domain_content() -> None:
     for domain in ("body", "chassis", "powertrain"):
         text = render_domain_pack(DOMAIN_PACKS[domain])

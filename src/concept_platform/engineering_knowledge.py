@@ -298,6 +298,11 @@ DOMAIN_PACKS: dict[str, DomainPack] = {
     ),
 }
 
+#: The one property id that carries a domain cost increment. Defined as a constant
+#: because the same id is the rubric key, the domain prompt whitelist and the cost
+#: projection filter; three copies of one string fail silently and never raise.
+PROPERTY_COST_MEK = "cost_mek"
+
 PROPERTY_RUBRICS: dict[str, PropertyRubric] = {
     "mass": PropertyRubric(
         property_id="mass",
@@ -388,33 +393,41 @@ PROPERTY_RUBRICS: dict[str, PropertyRubric] = {
             "Final verdict",
         ),
     ),
-    "cost_mek": PropertyRubric(
-        property_id="cost_mek",
+    PROPERTY_COST_MEK: PropertyRubric(
+        property_id=PROPERTY_COST_MEK,
         property_name="Cost vs. MEK",
-        objective="Evaluate concept cost implications against the defined vehicle cost target.",
+        objective="Collect the per-domain cost increments that make up the vehicle cost position.",
         evaluation_dimensions=(
             "Cost drivers",
-            "Target deviation",
+            "Basis and currency consistency",
             "Cost offsets",
             "Cost uncertainty",
         ),
+        #: The platform has no MEK target anywhere in its schemas, so a rubric that
+        #: demands one can never be satisfied: it would report INSUFFICIENT_INFORMATION
+        #: for every run while looking perfectly reasonable in the table. The items
+        #: below are what the domains actually hand over once a cost basis exists.
         required_evidence=(
-            "Program MEK target",
-            "Layer cost-impact records",
-            "Registered deterministic cost outputs where available",
+            "Per-domain cost increments with delta_value and delta_basis",
+            "Reuse declarations where an existing part carries the cost",
+            "A statement of the missing cost data when no basis exists",
         ),
+        #: Verdicts use ProposalStatus language on purpose. The earlier PASS / CONDITIONAL
+        #: / FAIL wording named states this platform forbids a model from emitting
+        #: (see agents.ProposalStatus), and the cost threshold it referred to,
+        #: RULE-VEH-804, is documented but not implemented. Cost is summed, never
+        #: judged here; the pass/fail decision is deferred to that rule once it lands.
         decision_rules=(
-            "PASS: validated cost evidence demonstrates compliance.",
-            "CONDITIONAL: compliance depends on identified offsets or unresolved assumptions.",
-            "FAIL: validated evidence demonstrates a target violation.",
-            "INSUFFICIENT_INFORMATION: cost target or evidence is unavailable.",
+            "supported: every declared increment carries value, basis and currency.",
+            "assumption: increments rest on a stated but unverified cost basis.",
+            "unknown: at least one domain has no cost basis; report that, never zero.",
+            "blocked: the upstream value the increment depends on was itself blocked.",
         ),
         output_requirements=(
-            "Cost target",
-            "Validated cost result",
+            "Cost increments by domain with basis and currency",
             "Major cost drivers",
             "Offset opportunities",
-            "Final verdict",
+            "Which cost data is still missing",
         ),
     ),
     "investment": PropertyRubric(
@@ -538,3 +551,13 @@ PROPERTY_RUBRICS: dict[str, PropertyRubric] = {
         ),
     ),
 }
+
+#: Property ids a domain agent may declare on this runtime.
+#:
+#: Equal to the registered rubric set on purpose. This runtime runs one flat set of
+#: eight domain tools and its prompt whitelist lists exactly these eight ids, so a
+#: narrower "domain-deliverable" subset would reject ids the prompt itself asks for:
+#: the domain would come back blocked for obeying its own instructions. Derived from
+#: the rubric table rather than restated, so the prompt, the projection filter and the
+#: backend check cannot drift apart. Defined after the table because it reads it.
+DOMAIN_SUBMITTABLE_PROPERTY_IDS: tuple[str, ...] = tuple(PROPERTY_RUBRICS)

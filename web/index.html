@@ -411,6 +411,44 @@ function domainCardsHtml(rows) {
     </div>`).join('');
 }
 
+function renderCost(cost) {
+  const rows = (cost && cost.domains) || [];
+  if (!rows.length) return '';
+  const suffix = {per_vehicle:'/车', one_off:'/一次性', annual:'/年'};
+  const items = rows.map(row => {
+    let amount;
+    if (!row.submitted) {
+      // A domain that never ran did not omit a figure; it could not produce one.
+      amount = row.domain_status === 'blocked' ? '未提供（依赖阻塞）'
+        : row.domain_status === 'fail' ? '未提供（执行失败）' : '未提供';
+    } else if (!row.priced) {
+      amount = '未量化';
+    } else {
+      amount = `${row.delta_value > 0 ? '+' : ''}${row.delta_value} ${row.delta_unit || ''}${suffix[row.delta_basis] || ''}`;
+    }
+    const notes = [];
+    if (row.mixed) notes.push('多项不同口径');
+    // Only CNY per-vehicle amounts enter the total; say so on the row that does not.
+    if (row.priced && row.delta_unit !== 'CNY') {
+      notes.push(row.delta_unit ? '非 CNY，未计入合计' : '未标单位，未计入合计');
+    }
+    return {domain: cnDomain(row.domain), amount, note: notes.join('；')};
+  });
+  const gaps = (cost.missing_domains || []).concat(cost.unpriced_domains || []).map(cnDomain);
+  // A total of 0 must never stand in for "no per-vehicle amount reported".
+  const total = cost.partial_total_basis
+    ? `合计 ${cost.partial_total} ${cost.partial_total_unit || ''}/车${gaps.length ? `（部分，缺 ${gaps.join('、')}）` : ''}`
+    : '没有任何域给出按车 CNY 金额，因此不显示合计（缺失不等于 0）';
+  return `
+    <div class="section-title">Cost · 分域成本影响</div>
+    ${table(items, [
+      {label:'领域', key:'domain'},
+      {label:'增量', key:'amount'},
+      {label:'说明', key:'note'}
+    ])}
+    <div class="muted" style="margin-top:8px">${esc(total)}</div>`;
+}
+
 function renderDomains(data) {
   const rows = data.domain_results || [];
   if (!rows.length) return;
@@ -424,7 +462,7 @@ function renderDomains(data) {
     ? `整车校核通过 · ${roundInfo}`
     : (decision === 'BLOCKED' ? '校核阻断' : '未决冲突') + ` · ${roundInfo}`;
   $('conflict-badge').className = 'pill ' + (passed ? 'ok' : 'warn');
-  $('domains-content').innerHTML = domainCardsHtml(rows);
+  $('domains-content').innerHTML = domainCardsHtml(rows) + renderCost(data.cost);
 
   const summary = c.summary || {};
   const counts = [

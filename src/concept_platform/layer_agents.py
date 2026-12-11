@@ -43,7 +43,12 @@ from concept_platform.agents import (
 from concept_platform.assessment_schemas import LayerAssessment, LayerClaim
 from concept_platform.config import Environment
 from concept_platform.domain_knowledge import render_domain_detail
-from concept_platform.engineering_knowledge import DOMAIN_PACKS, ConfidenceLevel, EvidenceClass
+from concept_platform.engineering_knowledge import (
+    DOMAIN_PACKS,
+    DOMAIN_SUBMITTABLE_PROPERTY_IDS,
+    ConfidenceLevel,
+    EvidenceClass,
+)
 from concept_platform.key_metrics import (
     KeyMetric,
     coerce_scalar,
@@ -72,7 +77,12 @@ SHARED_RULES = (
     "数值类声明只允许整车关键指标契约中的主体，不得输出契约之外的任何数值指标；"
     "契约内每个指标都必须给出具体单点估计值（依据知识包经验带与整车定位，标 ASSUMED），"
     "不得用 UNKNOWN、待定、null 或空值回避取值；"
-    "输出必须是一个简洁 JSON：summary 写唯一的架构报告，property_impacts 至少一条；"
+    "输出必须是一个简洁 JSON：summary 写唯一的架构报告，property_impacts 至少一条，"
+    "且其中必须有一条 property_id=cost_mek 的成本增量：有成本依据时给出 delta_value、"
+    "delta_basis（per_vehicle/one_off/annual）和 delta_unit（只写币种代码 CNY，平台按单一币种"
+    "汇总且不做换算，非 CNY 金额只展示、不进合计），没有依据时 delta_value 置 null、"
+    "evidence_class 设为 unknown，并在 engineering_implications 说明缺哪些成本数据；"
+    "不得编造单价、成本基线或目标，也不得把未知增量写成 0；"
     "允许消费 upstream_handoffs 中显式交接的上游数值，但必须在 claims 中以 "
     "upstream:<上游原 subject> 的形式引用（例：upstream:body.wheelbase_mm）；"
     "引用时必须原值转述，不得改写数值；交接只允许一跳，不得写成 upstream:upstream:...；"
@@ -440,6 +450,13 @@ def build_handoff(domain: str, assessment: LayerAssessment) -> dict[str, Any]:
                 "description": impact.description,
                 "evidence_class": impact.evidence_class.value,
                 "confidence": impact.confidence.value,
+                # A typed increment survives the boundary or the consumer is asked to
+                # re-invent it from prose. ``None`` is carried as None, never as 0.0:
+                # "no cost basis" and "costs nothing" are different facts downstream.
+                "delta_value": impact.delta_value,
+                "delta_unit": impact.delta_unit,
+                "delta_basis": impact.delta_basis,
+                "reuse_declaration": impact.reuse_declaration,
             }
             for impact in assessment.property_impacts
         ],
@@ -640,6 +657,32 @@ def _claims_from_result(result: Mapping[str, Any] | None) -> list[dict[str, Any]
     if not isinstance(claims, (list, tuple)):
         return []
     return [dict(claim) for claim in claims if isinstance(claim, Mapping)]
+
+
+def validate_submittable_property_ids(proposal: LayerAssessment, *, domain: str) -> None:
+    """Reject property ids the platform will not accept from a domain.
+
+    The domain instruction lists the ids a domain may declare, but nothing enforced
+    the list, so a model answering ``bom_cost`` instead of ``cost_mek`` produced a
+    structurally valid proposal whose cost row the approval projection dropped. The
+    screen then said "no domain submitted cost this run" and no assertion failed.
+    That is the failure this check exists to prevent, and it is the same shape as the
+    handoff rules above: a prompt is a request, the backend is the contract.
+
+    A rejected id costs the whole domain its result, which is deliberate. Downstream
+    domains see ``status=blocked`` and degrade, whereas quietly dropping the record
+    would leave the report looking complete while a fact inside it vanished.
+    """
+
+    allowed = set(DOMAIN_SUBMITTABLE_PROPERTY_IDS)
+    rejected = sorted({impact.property_id for impact in proposal.property_impacts} - allowed)
+    if rejected:
+        raise AgentBackendValidationError(
+            f"{domain} declared property ids outside the submittable set: "
+            + ", ".join(rejected[:3])
+            + "; allowed: "
+            + ", ".join(DOMAIN_SUBMITTABLE_PROPERTY_IDS)
+        )
 
 
 LAYER_ROUTER_SYSTEM_INSTRUCTION = (
@@ -874,6 +917,34 @@ def _definition(
     )
 
 
+def domain_tool_system_instruction(name: str, contract: str = "") -> str:
+    """Compose one domain tool agent's instruction.
+
+    Kept as a named function so the generated property-id whitelist can be asserted
+    directly: it is built from ``DOMAIN_SUBMITTABLE_PROPERTY_IDS``, and a test that
+    only saw the assembled agent definition would have to build a whole registry.
+    ``contract`` is the whole-vehicle key-metric contract rendered for this domain;
+    it stays a parameter because its content is per-run, not per-domain.
+    """
+
+    return (
+        LAYER_SHARED_SYSTEM_PROMPT
+        + "\n"
+        + render_domain_pack(DOMAIN_PACKS[name])
+        + "\n"
+        + render_domain_detail(name)
+        + ("\n" + contract if contract else "")
+        + "\n"
+        + SHARED_RULES
+        + "\n"
+        + REVISION_RULE
+        + "\nlayer_id 必须等于 Domain Pack 的 domain_id。"
+        + "property_impacts.property_id 只能使用 "
+        + "、".join(DOMAIN_SUBMITTABLE_PROPERTY_IDS)
+        + "。清单外的 id 会被后端拒绝，本域整份报告判为 blocked、下游随之降级。"
+    )
+
+
 def create_layer_agent_node(
     *,
     adapter: ProviderAdapter | None = None,
@@ -930,22 +1001,7 @@ def create_layer_agent_node(
                 agent_id=tool.agent_id,
                 input_schema=ToolAgentInput,
                 output_schema=ToolAgentProposal,
-                system_instruction=(
-                    LAYER_SHARED_SYSTEM_PROMPT
-                    + "\n"
-                    + render_domain_pack(DOMAIN_PACKS[name])
-                    + "\n"
-                    + render_domain_detail(name)
-                    + ("\n" + contract if contract else "")
-                    + "\n"
-                    + SHARED_RULES
-                    + "\n"
-                    + REVISION_RULE
-                    + "\nlayer_id 必须等于 Domain Pack 的 domain_id。"
-                    + "property_impacts.property_id 只能使用 mass、package_space、"
-                    + "efficiency_range、cost_mek、investment、safety_regulation、"
-                    + "cop_rate、timeline_maturity。"
-                ),
+                system_instruction=domain_tool_system_instruction(name, contract),
                 provider_id=provider_id,
                 model_id=model_id,
                 model_version=model_version,
@@ -1034,6 +1090,7 @@ def create_layer_agent_node(
                 validate_handoff_refs(
                     result.proposal, domain=call.tool_name, allowed=handed_over
                 )
+                validate_submittable_property_ids(result.proposal, domain=call.tool_name)
         except AgentBackendValidationError as exc:
             trace = {
                 "status": NodeStatus.BLOCKED.value,
@@ -1091,6 +1148,11 @@ def create_layer_agent_node(
                     validate_handoff_refs(
                         repaired.proposal, domain=call.tool_name, allowed=handed_over
                     )
+                    # Checked here too: a contract repair re-generates the whole
+                    # proposal, so it can reintroduce an id the first pass did not
+                    # carry. Raising lands in the except below, which keeps the
+                    # pre-repair result instead of accepting the illegal one.
+                    validate_submittable_property_ids(repaired.proposal, domain=call.tool_name)
                 except AgentBackendValidationError:
                     break
                 remaining = undetermined_key_metrics(
