@@ -76,8 +76,12 @@ IDEA_INSTRUCTION = (
     "cabin、chassis、adas、ee；其中 ee 是跨域底座。每条 required_decisions 和 handoff_expectations "
     "至少 1 项。architecture_decisions 至少 2 条，target_deltas 至少 2 条，differentiators 至少 2 项，"
     "benefits、tradeoffs、risks、validation_items 各至少 1 项，禁止空数组。"
+    "字符下限是 schema 的硬性要求（按 Unicode 字符计数，一个汉字计 1 个字符）：title 至少 4 个字符；"
+    "design_principle 至少 80 个字符，必须写成完整的工程原理陈述，讲清机制、因果与取舍，不得写成标语式短语；"
+    "detailed_description 至少 200 个字符，需展开整体架构、域间协同与典型使用场景；"
+    "每条 domain_focus.focus 至少 40 个字符，写明本域设计对象与权衡方向。未达长度下限的整份输出会被拒收。"
     "source_ids 只能填写冻结 description 的 evidence_refs 中真实出现的 evidence_id，否则必须为空数组，禁止编造。"
-    "若 task_input 包含 idea_batch，则本次只生成 batch_size 个 Idea，idea_id 必须带批号保证全局唯一，"
+    "若 task_input 包含 idea_batch，则本次必须恰好生成 batch_size 个 Idea，idea_id 必须带批号保证全局唯一，"
     "标题不得与 exclude_titles 中的任何标题相同。"
     + NO_FILLER_RULE
 )

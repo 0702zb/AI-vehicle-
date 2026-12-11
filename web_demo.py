@@ -339,8 +339,24 @@ async def _load_run_material(result: dict[str, Any], session: dict[str, Any]) ->
     }
 
 
+def _regen_reason_notes(items: Any) -> list[str]:
+    notes: list[str] = []
+    for item in items if isinstance(items, list) else ():
+        if not isinstance(item, dict):
+            continue
+        why = str(item.get("why") or item.get("title") or "").strip()
+        directive = str(item.get("directive") or "").strip()
+        if why and directive:
+            notes.append(f"{why}（修正要求：{directive}）")
+        elif why:
+            notes.append(why)
+    return notes
+
+
 def _domain_results(
-    layer_trace: dict[str, Any], regenerated_domains: list[str] | tuple[str, ...]
+    layer_trace: dict[str, Any],
+    regenerated_domains: list[str] | tuple[str, ...],
+    regen_feedback: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     from concept_platform.key_metrics import domain_labels, subject_labels
 
@@ -385,6 +401,9 @@ def _domain_results(
                 ],
                 "contract_repair_attempts": result.get("contract_repair_attempts") or 0,
                 "regenerated": domain in regenerated_domains,
+                "regeneration_reasons": _regen_reason_notes(
+                    (regen_feedback or {}).get(domain)
+                ),
             }
         )
     return rows
@@ -456,6 +475,7 @@ def _conflict_view(material: dict[str, Any]) -> dict[str, Any] | None:
         "regeneration": {
             "rounds": material.get("conflict_round") or 0,
             "targets": [domains.get(str(d), str(d)) for d in material.get("regenerated_domains") or ()],
+            "trigger_round": material["coverage"].get("conflict_regeneration_round"),
         },
     }
 
@@ -468,7 +488,9 @@ async def _newflow_payload(result: dict[str, Any], session: dict[str, Any]) -> d
     coverage = material["coverage"]
     conflict = _conflict_view(material)
     domain_results = _domain_results(
-        material["layer_trace"], material["regenerated_domains"]
+        material["layer_trace"],
+        material["regenerated_domains"],
+        coverage.get("conflict_regeneration_feedback"),
     )
     decision = (conflict or {}).get("decision")
     interrupts = result.get("__interrupt__") or ()

@@ -755,13 +755,28 @@ class HttpProviderAdapter(ProviderAdapter):
         async with httpx.AsyncClient(
             timeout=self.timeout_seconds, trust_env=self.trust_env, verify=self.verify
         ) as client:
+            retryable_status = {429, 500, 502, 503, 504}
+
             async def post() -> httpx.Response:
                 last_error: Exception | None = None
-                for _ in range(3):
+                for attempt in range(4):
                     try:
-                        return await client.post(self.base_url, headers=headers, json=body)
-                    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout) as exc:
+                        response = await client.post(self.base_url, headers=headers, json=body)
+                    except (
+                        httpx.ConnectError,
+                        httpx.ConnectTimeout,
+                        httpx.ReadTimeout,
+                        httpx.RemoteProtocolError,
+                    ) as exc:
                         last_error = exc
+                    else:
+                        if response.status_code not in retryable_status:
+                            return response
+                        last_error = RuntimeError(
+                            f"LLM HTTP {response.status_code}: {response.text[:300]}"
+                        )
+                    if attempt < 3:
+                        await asyncio.sleep(min(2**attempt, 8))
                 raise last_error  # type: ignore[misc]
 
             response = await post()

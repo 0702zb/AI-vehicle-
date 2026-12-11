@@ -759,6 +759,7 @@ def _conflict_feedback(
                 {
                     "conflict_id": conflict.conflict_id,
                     "rule_id": conflict.rule_id,
+                    "title": conflict.title,
                     "severity": conflict.severity,
                     "subject": conflict.subject,
                     "required_relation": conflict.required_relation,
@@ -793,19 +794,24 @@ def make_conflict_check_node(service: ConflictCheckService):
             decision = "OPEN_CONFLICT"
         regeneration = decision == "REGENERATE"
         round_index = int(state["coverage"].get("conflict_round") or 0)
+        feedback = _conflict_feedback(outcome)
+        coverage: dict[str, Any] = {
+            "conflict_report_ref": result.artifact_ref,
+            "conflict_decision": decision,
+            "conflict_round": round_index + 1 if regeneration else round_index,
+            "conflict_regeneration_requested": regeneration,
+            "conflict_targets": targets if regeneration else (),
+            "conflict_feedback": feedback,
+            "conflict_summary": outcome.summary,
+            "conflict_next_actions": outcome.next_actions,
+        }
+        if regeneration:
+            coverage["conflict_regeneration_feedback"] = feedback
+            coverage["conflict_regeneration_round"] = round_index + 1
         return {
             "node_status": {"conflict_check": result.status},
             "result_ids": [result.artifact_ref] if result.artifact_ref else [],
-            "coverage": {
-                "conflict_report_ref": result.artifact_ref,
-                "conflict_decision": decision,
-                "conflict_round": round_index + 1 if regeneration else round_index,
-                "conflict_regeneration_requested": regeneration,
-                "conflict_targets": targets if regeneration else (),
-                "conflict_feedback": _conflict_feedback(outcome),
-                "conflict_summary": outcome.summary,
-                "conflict_next_actions": outcome.next_actions,
-            },
+            "coverage": coverage,
         }
 
     return conflict_check_node

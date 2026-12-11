@@ -212,7 +212,7 @@
 
   <section id="step-desc" class="card" hidden>
     <div class="card-head"><span class="step-no">1</span>
-      <div class="grow"><h2>Description</h2><p>整车设计文书，供领域子 Agent 直接使用。</p></div>
+      <div class="grow"><h2>Description</h2><p>速读：定位、主旨、决策概要；完整内容见原始 JSON。</p></div>
       <span id="desc-badge" class="pill"></span>
       <button id="confirm-desc">确认并生成 Idea</button>
     </div>
@@ -331,25 +331,12 @@ function renderDesc(doc, kind) {
   $('desc-badge').textContent = kind === 'description_confirmation' ? '等待确认' : '已确认';
   $('desc-badge').className = 'pill ' + (kind === 'description_confirmation' ? 'warn' : 'ok');
   $('confirm-desc').disabled = kind !== 'description_confirmation';
+  const choices = (doc.architecture_decisions || []).map(d => d.choice).filter(Boolean);
   $('desc-content').innerHTML = `
     <div class="section-title">定位</div><div class="prose">${esc(doc.positioning)}</div>
     <div class="section-title">设计主旨</div><div class="prose">${esc(doc.design_thesis)}</div>
-    <div class="section-title">架构决策</div>
-    ${table(doc.architecture_decisions, [
-      {label:'ID',key:'decision_id'}, {label:'选择',key:'choice'},
-      {label:'依据',key:'rationale'}, {label:'权衡',key:'tradeoff'}
-    ])}
-    <div class="section-title">整车级目标</div>
-    ${table(doc.vehicle_level_targets, [
-      {label:'指标',key:'metric'}, {label:'目标',key:'target_text'},
-      {label:'基线',key:'baseline'}, {label:'单位',key:'unit'}
-    ])}
-    <div class="section-title">分域 Brief</div>
-    ${table(doc.domain_briefs, [
-      {label:'领域', get: r => cnDomain(r.domain_id)}, {label:'职责',key:'scope'},
-      {label:'需决策',key:'required_decisions'}, {label:'接口',key:'interfaces'}
-    ])}
-    <div class="section-title">验证计划</div><div class="prose">${esc((doc.validation_plan || []).join('；'))}</div>`;
+    <div class="section-title">决策概要</div>
+    <div class="prose">${esc(choices.join('；') || '（见原始 JSON）')}</div>`;
 }
 
 function renderIdeas(list, kind) {
@@ -418,6 +405,8 @@ function domainCardsHtml(rows) {
           ? `<span class="pill">契约修复 ${row.contract_repair_attempts} 次</span>` : ''}
       </div>
       <div class="prose">${esc(row.summary) || '<span class="muted">（无摘要）</span>'}</div>
+      ${(row.regeneration_reasons || []).length
+        ? `<div class="muted" style="margin-top:6px">再生原因：${esc(row.regeneration_reasons.join('；'))}</div>` : ''}
       ${claimsTable(row.claims)}
     </div>`).join('');
 }
@@ -445,7 +434,7 @@ function renderDomains(data) {
   ).join('');
   const regen = c.regeneration || {};
   const regenText = (regen.rounds || 0) > 0
-    ? `已自动定向再生 ${regen.rounds} 轮，最近一轮：${(regen.targets || []).join('、') || '—'}`
+    ? `已自动定向再生 ${regen.rounds} 轮（由第 ${regen.trigger_round ?? 1} 轮校核触发），最近一轮：${(regen.targets || []).join('、') || '—'}`
     : '本轮未触发定向再生';
   const conflicts = (c.conflicts || []).map(item => ({
     rule_id: item.rule_id,
