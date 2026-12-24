@@ -422,8 +422,10 @@ PROPERTY_RUBRICS: dict[str, PropertyRubric] = {
         decision_rules=(
             "PASS: every declared increment carries value, basis and currency.",
             "CONDITIONAL: increments rest on a stated but unverified cost basis.",
-            "INSUFFICIENT_INFORMATION: at least one domain has no cost basis, or an "
-            "increment depends on a blocked upstream value; report that gap, never zero.",
+            (
+                "INSUFFICIENT_INFORMATION: at least one domain has no cost basis, or an "
+                "increment depends on a blocked upstream value; report that gap, never zero."
+            ),
             "FAIL: not issued for cost — the platform has no MEK target to violate.",
         ),
         output_requirements=(
