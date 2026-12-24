@@ -10,3 +10,6 @@ build/
 *.egg-info/
 data/
 artifacts/
+# 运行产物与演示日志，不入库
+*.log
+web_newflow_artifacts/
