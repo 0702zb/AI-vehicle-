@@ -39,16 +39,20 @@
 
 ## 3. 数据在哪
 
-一次运行结束后，域事实可能出现在三个位置之一（取决于运行时实现，同一轮只会有一个）：
+一次运行结束后，域事实可能出现在两个位置之一（取决于运行时实现，同一轮只会有一个）：
 
 | 运行时 | 键路径 | 形状 |
 | --- | --- | --- |
 | `layer_agents.py`（asyncio 波次，当前线上） | `coverage.layer_agent_assessments[domain]` | `LayerAssessment` dump |
 | 同上，兼容回退 | `coverage.layer_agent_trace.tool_results[domain].assessment` | 同上 |
-| `domains/` 子图（已实现、未接线） | `coverage.domain_layer.assessments[domain]` | 域节点写的精简 assessment |
 
-**不要自己挑键路径。** 调用 `build_cost_view(state)`，它按上表顺序查找，并在子图路径下用
-`coverage.domain_layer.domain_status` 补齐"跑过但没有交事实"的域（例如确定性装配的 body）。
+> `domains/` 子图已从 `dev` 移除（2026-12）；`coverage.domain_layer` 仅作为历史运行的兼容读取保留，
+> 不再有代码写入它。
+
+**不要自己挑键路径。** 调用 `build_cost_view(state)`，它依次查找
+`coverage.layer_agent_assessments` → `coverage.domain_layer`（历史兼容）→
+`coverage.layer_agent_trace.tool_results`；在 `domain_layer` 路径下还会用
+`domain_status` 补齐"跑过但没有交事实"的域（例如确定性装配的 body）。
 
 ```python
 from concept_platform.presentation import build_cost_view

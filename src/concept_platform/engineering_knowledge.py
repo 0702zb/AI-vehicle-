@@ -412,16 +412,19 @@ PROPERTY_RUBRICS: dict[str, PropertyRubric] = {
             "Reuse declarations where an existing part carries the cost",
             "A statement of the missing cost data when no basis exists",
         ),
-        #: Verdicts use ProposalStatus language on purpose. The earlier PASS / CONDITIONAL
-        #: / FAIL wording named states this platform forbids a model from emitting
-        #: (see agents.ProposalStatus), and the cost threshold it referred to,
-        #: RULE-VEH-804, is documented but not implemented. Cost is summed, never
-        #: judged here; the pass/fail decision is deferred to that rule once it lands.
+        #: ``rubric_result`` is a PropertyVerdictStatus, not a ProposalStatus: the
+        #: property agent validates it against PASS / CONDITIONAL / FAIL /
+        #: INSUFFICIENT_INFORMATION. The four-state evidence status
+        #: (supported/assumption/unknown/blocked) is what _status_to_verdict maps
+        #: *from*; writing it here made the rubric ask the model for a word the
+        #: schema rejects. Cost has no MEK target, so FAIL is never issued: the
+        #: compliance verdict waits for RULE-VEH-804.
         decision_rules=(
-            "supported: every declared increment carries value, basis and currency.",
-            "assumption: increments rest on a stated but unverified cost basis.",
-            "unknown: at least one domain has no cost basis; report that, never zero.",
-            "blocked: the upstream value the increment depends on was itself blocked.",
+            "PASS: every declared increment carries value, basis and currency.",
+            "CONDITIONAL: increments rest on a stated but unverified cost basis.",
+            "INSUFFICIENT_INFORMATION: at least one domain has no cost basis, or an "
+            "increment depends on a blocked upstream value; report that gap, never zero.",
+            "FAIL: not issued for cost — the platform has no MEK target to violate.",
         ),
         output_requirements=(
             "Cost increments by domain with basis and currency",

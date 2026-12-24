@@ -13,6 +13,7 @@ from concept_platform.engineering_knowledge import (
     DOMAIN_SUBMITTABLE_PROPERTY_IDS,
     PROPERTY_COST_MEK,
     PROPERTY_RUBRICS,
+    PropertyVerdictStatus,
 )
 from concept_platform.layer_agents import domain_tool_system_instruction
 
@@ -63,3 +64,31 @@ def test_domain_prompt_states_what_the_backend_will_do() -> None:
     instruction = domain_tool_system_instruction("body")
     assert "会被后端拒绝" in instruction
     assert "blocked" in instruction
+
+
+def test_every_rubric_speaks_the_verdict_language_the_agent_validates() -> None:
+    """``rubric_result`` is a PropertyVerdictStatus; a rule naming anything else is unparseable.
+
+    ``cost_mek`` once described its verdicts in ProposalStatus words
+    (supported/assumption/unknown/blocked). The property agent validates
+    rubric_result against PropertyVerdictStatus, so a model that followed the
+    rubric would have returned a value the schema rejects.
+    """
+
+    allowed = {member.value for member in PropertyVerdictStatus}
+    stray = {
+        (key, rule.split(":", 1)[0].strip())
+        for key, rubric in PROPERTY_RUBRICS.items()
+        for rule in rubric.decision_rules
+        if rule.split(":", 1)[0].strip() not in allowed
+    }
+    assert not stray, f"rubric rules use verdicts the agent schema rejects: {sorted(stray)}"
+
+
+def test_cost_rubric_never_asks_for_a_compliance_fail() -> None:
+    """No MEK target exists, so a FAIL line would invite a verdict the platform cannot ground."""
+
+    rules = PROPERTY_RUBRICS[PROPERTY_COST_MEK].decision_rules
+    assert any(rule.startswith("INSUFFICIENT_INFORMATION:") for rule in rules)
+    fail_rule = next(rule for rule in rules if rule.startswith("FAIL:"))
+    assert "not issued" in fail_rule.lower()

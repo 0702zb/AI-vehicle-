@@ -123,18 +123,25 @@
   只有 `per_vehicle` + `CNY` 才可相加，其它基准与币种照显但不进合计；
   缺成本依据记 `unknown` 并写明缺什么，不得记 0。
 - 冲突规则（文档有、平台未实现）：RULE-VEH-804（增量 ≤ 目标 +2%）。
-  平台当前没有任何字段承载 MEK 目标，该判据无法求值，因此本 rubric 不再输出
-  PASS/CONDITIONAL/FAIL，改为四态（`supported` / `assumption` / `unknown` / `blocked`），
-  与 `ProposalStatus` 对齐——模型本来就不被允许返回 PASS 或 FAIL。
+  平台当前没有任何字段承载 MEK 目标，该判据无法求值；合规判定留给该规则，
+  本 rubric 只裁定**证据完整性**，不发布合规结论。
 - 典型冲突：800V/激光雷达/热泵 vs 成本（energy/adas/thermal）、
   轻量化材料 vs 成本（body）、Zonal 架构 vs 线束降本（ee）。
-- 裁决：增量均带 value/basis/currency → `supported`；依赖未验证的成本基线 →
-  `assumption`；某域无成本依据 → `unknown`；所依赖的上游为 `blocked` → `blocked`。
-  合规判定留给 RULE-VEH-804 落地后由规则引擎执行。
+- 裁决：`rubric_result` 必须取 `PropertyVerdictStatus` 的四个值
+  （`PASS / CONDITIONAL / FAIL / INSUFFICIENT_INFORMATION`，`property_agent` 按此校验，
+  不要写 `supported` 等 `ProposalStatus` 词）：
+  - `PASS`：每个已声明的增量都带 value、basis 与币种；
+  - `CONDITIONAL`：增量依赖有说明但未验证的成本基线；
+  - `INSUFFICIENT_INFORMATION`：至少一个域无成本依据，或所依赖的上游为 `blocked`
+    （缺就报缺，不得记 0）；
+  - `FAIL` 不用于成本——没有 MEK 目标就没有可判的违规。
+  与域证据状态（`ProposalStatus`）的映射固定在 `property_agent._status_to_verdict`：
+  `supported → PASS`、`assumption → CONDITIONAL`、`unknown / blocked → INSUFFICIENT_INFORMATION`。
 - 平台校验：域提交的 `property_id` 必须落在 `DOMAIN_SUBMITTABLE_PROPERTY_IDS`
-  （`mass`、`package_space`、`efficiency_range`、`cost_mek`）内，否则该域本轮记 `blocked`，
-  理由里回显允许集合。提示词只是请求，后端校验才是契约——否则模型写成 `bom_cost` 时，
-  成本行会从审批台上静默消失。
+  （运行时等于 `tuple(PROPERTY_RUBRICS)`，即 8 个注册 rubric：`mass`、`package_space`、
+  `efficiency_range`、`cost_mek`、`investment`、`safety_regulation`、`cop_rate`、
+  `timeline_maturity`）内，否则该域本轮记 `blocked`，理由里回显允许集合。
+  提示词只是请求，后端校验才是契约——否则模型写成 `bom_cost` 时，成本行会从审批台上静默消失。
 
 ### 3.5 Investment（`investment`，待接入）
 
