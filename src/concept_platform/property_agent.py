@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from concept_platform.agents import (
+    AgentBackendValidationError,
     AgentDefinition,
     AgentExecutor,
     AgentInput,
@@ -22,6 +23,7 @@ from concept_platform.agents import (
 from concept_platform.assessment_schemas import PropertyImpact, PropertyRecord, PropertyVerdict
 from concept_platform.config import Environment
 from concept_platform.engineering_knowledge import (
+    PROPERTY_COST_MEK,
     PROPERTY_RUBRICS,
     PropertyRubric,
     PropertyVerdictStatus,
@@ -33,6 +35,10 @@ from concept_platform.state import NodeStatus, RunState
 PROPERTY_AGENT_VERSION = "property-v1"
 PROPERTY_AGENT_ID = "property_agent"
 DEFAULT_PROPERTY_ID = "mass"
+#: Properties the platform chain evaluates out of the box. cost_mek joined mass
+#: so the cost rubric is exercised by a real node instead of only existing in the
+#: rubric table; the remaining rubrics stay out until their inputs are wired.
+DEFAULT_PROPERTY_IDS: tuple[str, ...] = (DEFAULT_PROPERTY_ID, PROPERTY_COST_MEK)
 DEFAULT_PROVIDER_ID = "property-llm"
 DEFAULT_MODEL_ID = "property-model"
 DEFAULT_MODEL_VERSION = "property-model-v1"
@@ -482,3 +488,186 @@ def create_property_agent_node(
         return patch
 
     return property_agent_node
+
+
+_NODE_STATUS_RANK = {
+    NodeStatus.SUPPORTED: 0,
+    NodeStatus.ASSUMPTION: 1,
+    NodeStatus.UNKNOWN: 2,
+    NodeStatus.BLOCKED: 3,
+    NodeStatus.FAIL: 4,
+}
+_VERDICT_RANK = {
+    PropertyVerdictStatus.PASS: 0,
+    PropertyVerdictStatus.CONDITIONAL: 1,
+    PropertyVerdictStatus.INSUFFICIENT_INFORMATION: 2,
+    PropertyVerdictStatus.FAIL: 3,
+}
+
+
+def create_property_nodes(
+    *,
+    adapter: ProviderAdapter | None = None,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    property_ids: Sequence[str] = DEFAULT_PROPERTY_IDS,
+    provider_id: str = DEFAULT_PROVIDER_ID,
+    model_id: str = DEFAULT_MODEL_ID,
+    model_version: str = DEFAULT_MODEL_VERSION,
+) -> dict[str, Callable[[RunState], dict[str, Any]]]:
+    """Build one single-property node per id.
+
+    The map keyed by property_id is what ``PropertyCheckService`` expects; each
+    child node also writes the standard ``coverage.property_agent_trace``.
+    """
+    ids = tuple(property_ids)
+    if not ids:
+        raise ValueError("At least one property_id is required.")
+    return {
+        property_id: create_property_agent_node(
+            adapter=adapter,
+            api_key=api_key,
+            base_url=base_url,
+            property_id=property_id,
+            provider_id=provider_id,
+            model_id=model_id,
+            model_version=model_version,
+        )
+        for property_id in ids
+    }
+
+
+def _joined(traces: Mapping[str, Mapping[str, Any]], field: str) -> str:
+    parts = [
+        f"{property_id}：{trace[field]}"
+        for property_id, trace in traces.items()
+        if trace.get(field)
+    ]
+    if len(parts) <= 1:
+        return parts[0].split("：", 1)[1] if parts else ""
+    return "；".join(parts)
+
+
+def _worst_verdict(traces: Mapping[str, Mapping[str, Any]]) -> str:
+    worst = ""
+    for trace in traces.values():
+        raw = trace.get("rubric_result")
+        try:
+            verdict = PropertyVerdictStatus(raw)
+        except ValueError:
+            continue
+        if not worst or _VERDICT_RANK[verdict] > _VERDICT_RANK[PropertyVerdictStatus(worst)]:
+            worst = verdict.value
+    return worst
+
+
+def create_property_agents_node(
+    *,
+    adapter: ProviderAdapter | None = None,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    property_ids: Sequence[str] = DEFAULT_PROPERTY_IDS,
+    provider_id: str = DEFAULT_PROVIDER_ID,
+    model_id: str = DEFAULT_MODEL_ID,
+    model_version: str = DEFAULT_MODEL_VERSION,
+    property_nodes: Mapping[str, Callable[[RunState], dict[str, Any]]] | None = None,
+) -> Callable[[RunState], dict[str, Any]]:
+    """Build the ``property_agent`` graph node for several rubrics at once.
+
+    Each rubric runs in its own child node. One shared prompt would let a cheap
+    cost answer dilute a mass verdict (or the reverse); separate runs keep each
+    rubric's evidence, verdict and trace intact. The merged node status and
+    ``rubric_result`` are the most conservative of the children, and every
+    per-property trace is preserved under ``coverage.property_agent_traces``.
+
+    A child that fails backend validation is recorded as BLOCKED for that
+    property only -- the other property still reports -- so one malformed model
+    answer cannot silently erase the other rubric from the approval gate.
+    """
+    ids = tuple(property_ids)
+    if not ids:
+        raise ValueError("At least one property_id is required.")
+    if property_nodes is None:
+        nodes = create_property_nodes(
+            adapter=adapter,
+            api_key=api_key,
+            base_url=base_url,
+            property_ids=ids,
+            provider_id=provider_id,
+            model_id=model_id,
+            model_version=model_version,
+        )
+    else:
+        missing = [property_id for property_id in ids if property_id not in property_nodes]
+        if missing:
+            raise ValueError("Missing property agent nodes: " + ", ".join(missing))
+        nodes = {property_id: property_nodes[property_id] for property_id in ids}
+
+    async def property_agents_node(state: RunState) -> dict[str, Any]:
+        statuses: dict[str, NodeStatus] = {}
+        traces: dict[str, Mapping[str, Any]] = {}
+        errors: list[dict[str, Any]] = []
+        for property_id in ids:
+            try:
+                patch = await nodes[property_id](state)
+            except AgentBackendValidationError as exc:
+                statuses[property_id] = NodeStatus.BLOCKED
+                traces[property_id] = {
+                    "status": NodeStatus.BLOCKED.value,
+                    "property_id": property_id,
+                    "reason": str(exc)[:400],
+                    "properties": [],
+                }
+                errors.append(
+                    {
+                        "source": "property_agent",
+                        "property_id": property_id,
+                        "status": NodeStatus.BLOCKED.value,
+                        "reason": str(exc)[:400],
+                    }
+                )
+                continue
+            statuses[property_id] = patch.get("node_status", {}).get(
+                "property_agent", NodeStatus.UNKNOWN
+            )
+            trace = patch.get("coverage", {}).get("property_agent_trace")
+            traces[property_id] = trace if isinstance(trace, Mapping) else {
+                "status": statuses[property_id].value,
+                "property_id": property_id,
+                "properties": [],
+            }
+            errors.extend(patch.get("coverage", {}).get("errors", ()) or ())
+
+        worst_status = max(statuses.values(), key=_NODE_STATUS_RANK.__getitem__)
+        properties: list[dict[str, Any]] = []
+        for property_id, trace in traces.items():
+            for item in trace.get("properties") or ():
+                if isinstance(item, Mapping):
+                    properties.append({**item, "rubric_property_id": property_id})
+        merged: dict[str, Any] = {
+            "status": worst_status.value,
+            "property_id": "+".join(ids),
+            "property_ids": list(ids),
+            "rubric_result": _worst_verdict(traces),
+            "aggregation_summary": _joined(traces, "aggregation_summary"),
+            "target_comparison": _joined(traces, "target_comparison"),
+            "properties": properties,
+            "traces": dict(traces),
+            "support_basis": "frozen_concept_and_layer_directives",
+            "source_domains": sorted(
+                {
+                    str(domain)
+                    for trace in traces.values()
+                    for domain in (trace.get("source_domains") or ())
+                }
+            ),
+        }
+        coverage: dict[str, Any] = {
+            "property_agent_trace": merged,
+            "property_agent_traces": dict(traces),
+        }
+        if errors:
+            coverage["errors"] = errors
+        return {"node_status": {"property_agent": worst_status}, "coverage": coverage}
+
+    return property_agents_node

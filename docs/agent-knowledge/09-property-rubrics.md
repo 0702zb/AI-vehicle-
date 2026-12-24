@@ -142,6 +142,10 @@
   `efficiency_range`、`cost_mek`、`investment`、`safety_regulation`、`cop_rate`、
   `timeline_maturity`）内，否则该域本轮记 `blocked`，理由里回显允许集合。
   提示词只是请求，后端校验才是契约——否则模型写成 `bom_cost` 时，成本行会从审批台上静默消失。
+- 节点接入：`cost_mek` 与 `mass` 一起由 `property_agent.DEFAULT_PROPERTY_IDS` 默认执行
+  （`create_property_agents_node` 按 rubric 逐个跑子节点，合并状态取最保守值，
+  每条 rubric 的完整 trace 保留在 `coverage.property_agent_traces`）。其余 6 个 rubric 仍在
+  rubric 表里可被 `property_check` 按需调用，但不参与默认链。
 
 ### 3.5 Investment（`investment`，待接入）
 

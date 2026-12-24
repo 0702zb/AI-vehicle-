@@ -153,7 +153,9 @@ view = build_cost_view(run_state)   # run_state 是平台 RunState 的 dict 形�
 
 ## 9. 已知未覆盖
 
-- **真实 LLM 是否遵守字段要求，尚无证据。** mock 链路里域 Agent 不产 `cost_mek`，所以当前
+- **真实 LLM 是否遵守字段要求，尚无证据。** 域 Agent 是否产出 `cost_mek` 仍未验证；
+  `cost_mek` 的 `property_agent` 节点已接入默认链（与 `mass` 并列，见
+  `property_agent.DEFAULT_PROPERTY_IDS`），离线 mock 只返回 `CONDITIONAL`，所以当前
   验证只到"投影正确"，未到"模型遵守"。接入真实凭据后需跑一次全五域，检查返回里是否含
   `cost_mek`、`delta_basis` 的写法、以及在无依据时是否真的给 null 而不是 0。
   后端已能拒绝越界 id（`validate_submittable_property_ids`），但被拒同样是失败的运行，

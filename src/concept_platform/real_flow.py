@@ -39,13 +39,29 @@ from concept_platform.concept_briefing import (
     make_idea_node,
     make_idea_selection_node,
 )
+from concept_platform.demo_reality import build_demo_reality_check_node
+from concept_platform.graph import make_user_review_node
 from concept_platform.layer_agents import HttpProviderAdapter, create_layer_agent_node
+from concept_platform.property_agent import (
+    DEFAULT_PROPERTY_IDS,
+    create_property_agents_node,
+    create_property_nodes,
+)
+from concept_platform.property_checks import PropertyCheckService, make_property_check_node
 from concept_platform.rule_checks import (
     ConflictCheckService,
     ConflictRuleEngine,
+    RuleCheckService,
     make_conflict_check_node,
+    make_rule_check_node,
 )
-from concept_platform.runtime_config import API_KEY, BASE_URL, LAYER_MODEL_ID, _require_credentials
+from concept_platform.runtime_config import (
+    API_KEY,
+    BASE_URL,
+    LAYER_MODEL_ID,
+    _property_adapter,
+    _require_credentials,
+)
 
 MODEL_VERSION = "real-flow-v1"
 KNOWLEDGE_DIR = Path(__file__).resolve().parents[2] / "docs" / "agent-knowledge"
@@ -368,6 +384,9 @@ def build_real_overrides(
     conflict_service = ConflictCheckService(
         engine=ConflictRuleEngine.from_file(), artifact_store=artifact_store
     )
+    property_nodes = create_property_nodes(
+        adapter=_property_adapter(), property_ids=DEFAULT_PROPERTY_IDS
+    )
     return {
         "description_agent": make_description_node(description_service),
         "description_confirmation": make_description_confirmation_node(description_service),
@@ -381,4 +400,19 @@ def build_real_overrides(
             claim_contract_repair=True,
         ),
         "conflict_check": make_conflict_check_node(conflict_service),
+        "property_agent": create_property_agents_node(property_nodes=property_nodes),
+        # Synthetic fixture: mass_kg 1580 <= 1600 yields PASS. It is labeled demo
+        # data so nothing here reads as certified engineering output.
+        "reality_check": build_demo_reality_check_node(),
+        "user_review": make_user_review_node(),
+        "property_check": make_property_check_node(
+            PropertyCheckService(
+                artifact_store=artifact_store,
+                property_nodes=property_nodes,
+                property_ids=DEFAULT_PROPERTY_IDS,
+            )
+        ),
+        "rule_check": make_rule_check_node(
+            RuleCheckService(engine=ConflictRuleEngine.from_file(), artifact_store=artifact_store)
+        ),
     }

@@ -35,6 +35,59 @@ _NEW_FLOW_SESSIONS: dict[str, dict[str, Any]] = {}
 NEW_FLOW_ARTIFACT_DIR = ROOT / "web_newflow_artifacts"
 
 
+def _mock_property_adapter():
+    """Offline property model double grounded in the request's own task_input.
+
+    The basis has to be verbatim text the property agent trusts (concept,
+    directive or impact description), so it is read from the request instead of
+    being hardcoded in a fixture.
+    """
+    from concept_platform.agents import ProviderResponse
+    from concept_platform.property_agent import DEFAULT_MODEL_VERSION
+
+    class _Adapter:
+        async def complete(self, request):
+            task_input = request.task_input
+            context = request.task_context
+            property_id = str(task_input["property_id"])
+            layers = task_input.get("layer_assessments", ())
+            impacts = [impact for layer in layers for impact in layer.get("property_impacts", ())]
+            basis = (
+                [str(impacts[0]["description"])]
+                if impacts
+                else [str(task_input["concept"])[:40]]
+            )
+            domains = [str(layer["layer_id"]) for layer in layers if layer.get("layer_id")]
+            payload = {
+                "project_id": context["project_id"],
+                "concept_id": context["concept_id"],
+                "concept_version": context["concept_version"],
+                "context_manifest_hash": context["context_manifest_hash"],
+                "status": "assumption",
+                "summary": f"{property_id} 离线 mock 评估。",
+                "aggregation_summary": f"{property_id} 仅有离线 mock 依据，未接入真实模型。",
+                "target_comparison": "未提供注册目标，不能判定达标。",
+                "rubric_result": "CONDITIONAL",
+                "confidence": "LOW",
+                "properties": [
+                    {
+                        "property_id": f"mock-{property_id}",
+                        "name": f"{property_id} 综合评估",
+                        "status": "assumption",
+                        "source_domains": domains,
+                        "basis": basis,
+                        "rationale": "离线 mock 推导，仅供链路演示。",
+                        "validation_items": ["等待真实模型与确定性数据替换。"],
+                    }
+                ],
+            }
+            return ProviderResponse(
+                structured_output=payload, model_version=DEFAULT_MODEL_VERSION
+            )
+
+    return _Adapter()
+
+
 def _newflow_mock_overrides(store, manifest: str, idea_budget: int):
     from concept_platform.agents import MockProvider, ProviderResponse
     from concept_platform.concept_briefing import (
@@ -51,11 +104,21 @@ def _newflow_mock_overrides(store, manifest: str, idea_budget: int):
         make_idea_node,
         make_idea_selection_node,
     )
+    from concept_platform.demo_reality import build_demo_reality_check_node
+    from concept_platform.graph import make_user_review_node
     from concept_platform.layer_agents import create_layer_agent_node
+    from concept_platform.property_agent import (
+        DEFAULT_PROPERTY_IDS,
+        create_property_agents_node,
+        create_property_nodes,
+    )
+    from concept_platform.property_checks import PropertyCheckService, make_property_check_node
     from concept_platform.rule_checks import (
         ConflictCheckService,
         ConflictRuleEngine,
+        RuleCheckService,
         make_conflict_check_node,
+        make_rule_check_node,
     )
     from demo_fixtures import (
         DOMAINS,
@@ -130,6 +193,9 @@ def _newflow_mock_overrides(store, manifest: str, idea_budget: int):
             structured_output=scoped(domain_output("chassis", 2900)), model_version="mock-v1"
         )
     )
+    property_nodes = create_property_nodes(
+        adapter=_mock_property_adapter(), property_ids=DEFAULT_PROPERTY_IDS
+    )
     return {
         "description_agent": make_description_node(description_service),
         "description_confirmation": make_description_confirmation_node(description_service),
@@ -140,6 +206,19 @@ def _newflow_mock_overrides(store, manifest: str, idea_budget: int):
         ),
         "conflict_check": make_conflict_check_node(
             ConflictCheckService(engine=ConflictRuleEngine.from_file(), artifact_store=store)
+        ),
+        "property_agent": create_property_agents_node(property_nodes=property_nodes),
+        "reality_check": build_demo_reality_check_node(),
+        "user_review": make_user_review_node(),
+        "property_check": make_property_check_node(
+            PropertyCheckService(
+                artifact_store=store,
+                property_nodes=property_nodes,
+                property_ids=DEFAULT_PROPERTY_IDS,
+            )
+        ),
+        "rule_check": make_rule_check_node(
+            RuleCheckService(engine=ConflictRuleEngine.from_file(), artifact_store=store)
         ),
     }
 
@@ -828,7 +907,10 @@ def _build_orchestrator():
         from concept_platform.artifacts import LocalArtifactStore
         from concept_platform.runtime_config import _layer_adapter, _property_adapter
         from concept_platform.layer_agents import create_layer_agent_node
-        from concept_platform.property_agent import create_property_agent_node
+        from concept_platform.property_agent import (
+            DEFAULT_PROPERTY_IDS,
+            create_property_agents_node,
+        )
         from concept_platform.demo_reality import build_demo_reality_check_node
         from concept_platform.rule_checks import (
             ConflictCheckService,
@@ -840,7 +922,9 @@ def _build_orchestrator():
         layer_node = create_layer_agent_node(
             adapter=_layer_adapter(), claim_contract_repair=True
         )
-        prop_node = create_property_agent_node(adapter=_property_adapter(), property_id="mass")
+        prop_node = create_property_agents_node(
+            adapter=_property_adapter(), property_ids=DEFAULT_PROPERTY_IDS
+        )
         reality_node = build_demo_reality_check_node()
         conflict_node = make_conflict_check_node(
             ConflictCheckService(

@@ -193,6 +193,22 @@ def _placeholder_node(node_id: str):
     return run
 
 
+def make_user_review_node():
+    """Record the review gate that dispatches user-requested check tools.
+
+    ``route_after_user_review`` only needs ``coverage.user_tool_request`` to send
+    the run to ``property_check`` or ``rule_check`` and back. This node records
+    that the gate was reached; it is explicitly **not** an approval. The only
+    approval gate is ``expert_review`` (a human interrupt), and nothing here
+    touches it.
+    """
+
+    async def user_review_node(state: RunState) -> dict[str, Any]:
+        return {"node_status": {"user_review": NodeStatus.SUPPORTED}}
+
+    return user_review_node
+
+
 def build_graph(
     *,
     checkpointer: Any = None,
